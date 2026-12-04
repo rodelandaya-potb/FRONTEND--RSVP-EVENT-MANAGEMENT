@@ -3,3 +3,6 @@ dist/
 .env
 .env.local
 .vercel/
+
+# Sample files for trying out uploads
+sample-media/

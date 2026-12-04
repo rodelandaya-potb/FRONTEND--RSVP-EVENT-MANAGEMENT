@@ -1,9 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toLocalInput, fromLocalInput } from '../lib/api.js';
 import { Alert } from './ui.jsx';
+import MediaField from './MediaField.jsx';
+import { BRANDS, DEFAULT_BRAND, brandById } from '../lib/brands.js';
+import { useBrand } from '../lib/brand.jsx';
+
+// Repeating rows (program, FAQ) are uncontrolled inputs; read them back from the DOM in order.
+const readRows = (form, kind, fields) =>
+  [...form.querySelectorAll(`[data-row="${kind}"]`)].map(row =>
+    Object.fromEntries(fields.map(f => [f, row.querySelector(`[data-field="${f}"]`).value])));
 
 function readForm(form) {
   return {
+    brandId: form.brandId.value,
+    bannerUrl: form.bannerUrl.value.trim(),
+    videoUrl: form.videoUrl.value.trim(),
+    dressCode: form.dressCode.value,
+    program: readRows(form, 'program', ['time', 'title', 'detail']).filter(r => r.title.trim()),
+    faq: readRows(form, 'faq', ['q', 'a']).filter(r => r.q.trim()),
+    mealOptions: [], // meal choices are no longer offered
     title: form.title.value,
     startsAt: fromLocalInput(form.startsAt.value),
     endsAt: fromLocalInput(form.endsAt.value),
@@ -16,13 +31,83 @@ function readForm(form) {
   };
 }
 
-const Opt = ({ children }) => <span className="opt">{children}</span>;
+const Opt = ({ children = '(optional)' }) => <span className="opt">{children}</span>;
+
+function Section({ title, hint, children }) {
+  return (
+    <fieldset className="m-0 grid gap-x-4 gap-y-4 border-0 border-t border-line p-0 pt-6 first:border-t-0 first:pt-0 sm:grid-cols-[11rem_1fr]">
+      <legend className="sr-only">{title}</legend>
+      <div className="sm:col-start-1 sm:row-start-1">
+        <span aria-hidden="true" className="block font-display text-lg font-semibold tracking-tight">{title}</span>
+        {hint && <p className="m-0 text-sm text-muted sm:mt-1">{hint}</p>}
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:col-start-2 sm:row-start-1 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+// A list of repeating input groups with add/remove buttons. Each row keeps a stable key so
+// removing one row does not shift typed values into its neighbours.
+let rowSeq = 0;
+function Rows({ kind, initial, blank, max, addLabel, render, onChange }) {
+  const [rows, setRows] = useState(() => (initial?.length ? initial : []).map(r => ({ key: ++rowSeq, ...blank, ...r })));
+  const first = useRef(true);
+  // Runs after the DOM is updated, so the parent can read the new set of rows.
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    onChange?.();
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="grid gap-3 sm:col-span-2">
+      {rows.map((row, i) => (
+        <div key={row.key} data-row={kind} className="flex items-start gap-2 rounded-xl border border-line p-3">
+          <div className="min-w-0 flex-1">{render(row, i + 1)}</div>
+          <button
+            type="button" className="btn btn-sm" aria-label={`Remove item ${i + 1}`}
+            onClick={() => setRows(rs => rs.filter(r => r.key !== row.key))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      {rows.length < max && (
+        <div>
+          <button type="button" className="btn btn-sm" onClick={() => setRows(rs => [...rs, { key: ++rowSeq, ...blank }])}>{addLabel}</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Create/edit event form, shared by the home and manage pages.
 // onSubmit(data) may return a success message; a thrown error is shown in the form.
-export default function EventForm({ initial = {}, submitLabel, onSubmit, className = '' }) {
+// onValuesChange(data) is called while typing (used for the live invitation preview).
+// brandId + onBrandChange make the brand picker follow the page's brand switcher (home page);
+// without them it starts from initial.brandId (organizer page).
+export default function EventForm({ initial = {}, submitLabel, onSubmit, onValuesChange, footnote, className = '', brandId, onBrandChange }) {
+  const brand = useBrand();
   const [alert, setAlert] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [minEnd, setMinEnd] = useState(toLocalInput(initial.startsAt));
+  const formRef = useRef(null);
+  const rowsChanged = () => formRef.current && onValuesChange?.(readForm(formRef.current));
+
+  // Company brand: follows the page's brand switcher when one is given (home page)
+  const [selBrand, setSelBrand] = useState(brandId ?? (initial.brandId || DEFAULT_BRAND.id));
+  useEffect(() => { if (brandId) setSelBrand(brandId); }, [brandId]);
+  // "Hosted by" follows the brand while it is empty or still shows the previous company's name.
+  // A new event starts with the brand's name; an existing event keeps what was saved.
+  const lastBrand = useRef(initial.id ? selBrand : null);
+  useEffect(() => {
+    const host = formRef.current?.hostName;
+    const next = brandById(selBrand);
+    const prev = lastBrand.current && brandById(lastBrand.current);
+    if (host && lastBrand.current !== selBrand) {
+      if (!host.value.trim() || host.value === prev?.name) host.value = next.name;
+      onValuesChange?.(readForm(formRef.current));
+    }
+    lastBrand.current = selBrand;
+  }, [selBrand]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -38,49 +123,129 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, classNa
     }
   }
 
+  function handleInput(e) {
+    // The brand picker is a controlled select: re-rendering on its "input" event would put the old
+    // value back before its "change" event is read. It reports through onChange and the effect above.
+    if (e.target.name === 'brandId') return;
+    setMinEnd(e.currentTarget.startsAt.value);
+    onValuesChange?.(readForm(e.currentTarget));
+  }
+
   return (
-    <form className={className} onSubmit={handleSubmit}>
-      <Alert alert={alert} className="mb-3.5" />
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label htmlFor="f-title">Event name</label>
-          <input id="f-title" name="title" required maxLength={120} placeholder="e.g. Lola's 80th Birthday" defaultValue={initial.title || ''} />
-        </div>
-        <div>
-          <label htmlFor="f-start">Starts</label>
-          <input id="f-start" name="startsAt" type="datetime-local" required defaultValue={toLocalInput(initial.startsAt)} />
-        </div>
-        <div>
-          <label htmlFor="f-end">Ends <Opt>(optional)</Opt></label>
-          <input id="f-end" name="endsAt" type="datetime-local" defaultValue={toLocalInput(initial.endsAt)} />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="f-loc">Location</label>
-          <input id="f-loc" name="location" maxLength={300} placeholder="Venue name and address" defaultValue={initial.location || ''} />
-        </div>
-        <div>
-          <label htmlFor="f-host">Hosted by <Opt>(optional)</Opt></label>
-          <input id="f-host" name="hostName" maxLength={120} defaultValue={initial.hostName || ''} />
-        </div>
-        <div>
-          <label htmlFor="f-deadline">RSVP deadline <Opt>(optional)</Opt></label>
-          <input id="f-deadline" name="deadline" type="datetime-local" defaultValue={toLocalInput(initial.deadline)} />
-        </div>
-        <div>
-          <label htmlFor="f-cap">Capacity <Opt>(blank = unlimited)</Opt></label>
-          <input id="f-cap" name="capacity" type="number" min="1" inputMode="numeric" defaultValue={initial.capacity ?? ''} />
-        </div>
-        <div>
-          <label htmlFor="f-plus">Max plus-ones per guest</label>
-          <input id="f-plus" name="maxPlusOnes" type="number" min="0" max="20" inputMode="numeric" defaultValue={initial.maxPlusOnes ?? 2} />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="f-desc">Details <Opt>(dress code, program, parking…)</Opt></label>
-          <textarea id="f-desc" name="description" maxLength={4000} defaultValue={initial.description || ''} />
-        </div>
+    <form ref={formRef} className={className} onSubmit={handleSubmit} onInput={handleInput}>
+      <Alert alert={alert} className="mb-5" />
+      <div className="flex flex-col gap-6">
+        <Section title="Basic information" hint="Shown at the top of the invitation.">
+          <div className="sm:col-span-2">
+            <label htmlFor="f-brand">Company brand</label>
+            <select
+              id="f-brand" name="brandId" value={selBrand}
+              onChange={e => { setSelBrand(e.target.value); onBrandChange?.(e.target.value); }}
+            >
+              {BRANDS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <p className="mt-1.5 mb-0 text-sm text-muted">The invitation and organizer page use this company's logo, colors, fonts and name.</p>
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="f-title">Event name</label>
+            <input id="f-title" name="title" required maxLength={120} placeholder="e.g. Ticketing & Bills Payment Orientation" defaultValue={initial.title || ''} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="f-host">Hosted by <Opt /></label>
+            <input id="f-host" name="hostName" maxLength={120} placeholder={`e.g. ${brand.name}`} defaultValue={initial.hostName || ''} />
+          </div>
+        </Section>
+
+        <Section title="Cover" hint="The first thing guests see at the top of the invitation.">
+          <MediaField
+            kind="image" name="bannerUrl" label="Cover picture" initial={initial.bannerUrl || ''} onChange={rowsChanged}
+            hint="Shown beside the event name. A wide photo works best."
+          />
+          <MediaField
+            kind="video" name="videoUrl" label="Background video" initial={initial.videoUrl || ''} onChange={rowsChanged}
+            hint="Plays silently behind the event name. Choose footage without text."
+          />
+        </Section>
+
+        <Section title="When" hint="Times follow your device's time zone.">
+          <div>
+            <label htmlFor="f-start">Starts</label>
+            <input id="f-start" name="startsAt" type="datetime-local" required defaultValue={toLocalInput(initial.startsAt)} />
+          </div>
+          <div>
+            <label htmlFor="f-end">Ends <Opt /></label>
+            <input id="f-end" name="endsAt" type="datetime-local" min={minEnd || undefined} defaultValue={toLocalInput(initial.endsAt)} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="f-deadline">Reply by <Opt /></label>
+            <input id="f-deadline" name="deadline" type="datetime-local" aria-describedby="f-deadline-hint" defaultValue={toLocalInput(initial.deadline)} className="sm:max-w-[calc(50%-.5rem)]" />
+            <p className="hint" id="f-deadline-hint">Guests cannot submit or change their RSVP after this time.</p>
+          </div>
+        </Section>
+
+        <Section title="Where">
+          <div className="sm:col-span-2">
+            <label htmlFor="f-loc">Venue and address</label>
+            <input id="f-loc" name="location" maxLength={300} placeholder="e.g. Office address, or a Zoom / Google Meet link" defaultValue={initial.location || ''} />
+            <p className="hint">Guests will see a "View map" button for this address.</p>
+          </div>
+        </Section>
+
+        <Section title="Guests">
+          <div>
+            <label htmlFor="f-cap">Capacity <Opt /></label>
+            <input id="f-cap" name="capacity" type="number" min="1" inputMode="numeric" placeholder="No limit" aria-describedby="f-cap-hint" defaultValue={initial.capacity ?? ''} />
+            <p className="hint" id="f-cap-hint">Includes invitees and their additional guests. Leave blank for no limit.</p>
+          </div>
+          <div>
+            <label htmlFor="f-plus">Additional guests per invitee</label>
+            <input id="f-plus" name="maxPlusOnes" type="number" min="0" max="20" inputMode="numeric" aria-describedby="f-plus-hint" defaultValue={initial.maxPlusOnes ?? 2} />
+            <p className="hint" id="f-plus-hint">Enter 0 if each invitation admits one person only.</p>
+          </div>
+        </Section>
+
+        <Section title="Details" hint="What guests should know before they arrive.">
+          <div className="sm:col-span-2">
+            <label htmlFor="f-desc">Message to guests <Opt /></label>
+            <textarea id="f-desc" name="description" maxLength={4000} rows={4} placeholder="e.g. Bring a valid ID and your laptop. Registration opens at 1:30 PM." defaultValue={initial.description || ''} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="f-dress">Dress code <Opt /></label>
+            <input id="f-dress" name="dressCode" maxLength={300} placeholder="e.g. Business casual" defaultValue={initial.dressCode || ''} className="sm:max-w-[calc(50%-.5rem)]" />
+          </div>
+        </Section>
+
+        <Section title="Program" hint="The schedule guests see as a timeline.">
+          <Rows
+            kind="program" onChange={rowsChanged} initial={initial.program} max={30} addLabel="Add program item"
+            blank={{ time: '', title: '', detail: '' }}
+            render={(row, n) => (
+              <div className="grid gap-2 sm:grid-cols-[7rem_1fr]">
+                <input data-field="time" aria-label={`Item ${n} time`} maxLength={40} placeholder="1:30 PM" defaultValue={row.time} />
+                <input data-field="title" aria-label={`Item ${n} title`} maxLength={120} placeholder="Registration" defaultValue={row.title} />
+                <input data-field="detail" aria-label={`Item ${n} details`} maxLength={300} placeholder="Details (optional)" defaultValue={row.detail} className="sm:col-start-2" />
+              </div>
+            )}
+          />
+        </Section>
+
+        <Section title="Questions" hint="Answers to what guests usually ask.">
+          <Rows
+            kind="faq" onChange={rowsChanged} initial={initial.faq} max={20} addLabel="Add question"
+            blank={{ q: '', a: '' }}
+            render={(row, n) => (
+              <div className="grid gap-2">
+                <input data-field="q" aria-label={`Question ${n}`} maxLength={200} placeholder="e.g. Is parking available?" defaultValue={row.q} />
+                <textarea data-field="a" aria-label={`Answer ${n}`} maxLength={1000} rows={2} placeholder="Answer" defaultValue={row.a} />
+              </div>
+            )}
+          />
+        </Section>
       </div>
-      <div className="mt-[18px] flex flex-wrap items-center gap-2.5">
-        <button className="btn btn-primary" type="submit" disabled={busy}>{submitLabel}</button>
+
+      <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-6">
+        <button className="btn btn-primary px-5 py-3" type="submit" disabled={busy}>{busy ? 'Saving…' : submitLabel}</button>
+        {footnote && <p className="m-0 text-sm text-muted">{footnote}</p>}
       </div>
     </form>
   );

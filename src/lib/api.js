@@ -4,20 +4,74 @@ export const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000'
 
 export const apiUrl = path => API_BASE + path;
 
+// Staff sign-in token from Supabase (kept current by AuthProvider in auth.jsx). Guests never have one.
+let token = '';
+export const getToken = () => token;
+export const setToken = t => { token = t || ''; };
+const authHeader = () => (getToken() ? { Authorization: `Bearer ${getToken()}` } : {});
+// The server rejected the sign-in: AuthProvider signs out and the sign-in page shows.
+function signedOut() {
+  if (!getToken()) return;
+  setToken('');
+  window.dispatchEvent(new Event('rsvp:signed-out'));
+}
+
 export async function api(path, { method = 'GET', body, headers = {} } = {}) {
   let res;
   try {
     res = await fetch(apiUrl(path), {
       method,
-      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: { ...authHeader(), ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new Error('Cannot reach the server. Please check your connection and try again.');
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) signedOut();
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
+}
+
+// Downloads a file that needs the staff sign-in (for example the guest list CSV).
+export async function downloadFile(path, filename, headers = {}) {
+  const res = await fetch(apiUrl(path), { headers: { ...authHeader(), ...headers } });
+  if (res.status === 401) signedOut();
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Download failed (${res.status})`);
+  }
+  const href = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href, download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+// Pictures and videos uploaded to the backend are stored as "/uploads/…"; outside links stay as they are.
+export const mediaSrc = u => (u && u.startsWith('/uploads/') ? API_BASE + u : u || '');
+
+export const UPLOAD_LIMITS = { image: 8, video: 60 }; // MB, same as the backend
+
+// Uploads one file and reports progress (0–1). Resolves to the stored path, e.g. "/uploads/abc.jpg".
+export function uploadFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', apiUrl('/api/uploads'));
+    xhr.setRequestHeader('Content-Type', file.type);
+    if (getToken()) xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
+    xhr.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status === 401) signedOut();
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data.url);
+      else reject(new Error(data.error || `Upload failed (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error('The upload did not finish. Please check your connection and try again.'));
+    xhr.send(file);
+  });
 }
 
 // Full links to share (guest page, organizer page)

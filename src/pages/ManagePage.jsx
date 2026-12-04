@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import EventForm from '../components/EventForm.jsx';
 import { Alert, CopyField, useTitle } from '../components/ui.jsx';
-import { api, apiUrl, fmtDate, forgetEvent, guestPath, hashParams, managePath, rememberEvent, siteUrl } from '../lib/api.js';
+import { api, downloadFile, fmtDate, forgetEvent, guestPath, hashParams, managePath, rememberEvent, siteUrl } from '../lib/api.js';
+import { STATUS_LABEL as LABEL } from '../lib/labels.js';
+import { useEventBrand } from '../lib/brand.jsx';
 
-const LABEL = { yes: 'Going', maybe: 'Maybe', no: "Can't go" };
 const TD = 'border-b border-line px-2 py-2.5 align-top';
 
 export default function ManagePage() {
@@ -17,7 +19,8 @@ export default function ManagePage() {
   const [loadError, setLoadError] = useState('');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('');
-  useTitle(data ? `Manage · ${data.event.title}` : 'Manage event');
+  useTitle(data ? `${data.event.title} | Organizer` : 'Organizer dashboard');
+  useEventBrand(data?.event.brandId);
 
   const auth = useMemo(() => ({ 'X-Admin-Key': key }), [key]);
   const guestUrl = siteUrl(guestPath(id));
@@ -30,7 +33,7 @@ export default function ManagePage() {
 
   const load = useCallback(async () => {
     const d = await api(`/api/events/${id}/admin`, { headers: auth });
-    rememberEvent({ id, adminKey: key, title: d.event.title, startsAt: d.event.startsAt });
+    rememberEvent({ id, adminKey: key, title: d.event.title, startsAt: d.event.startsAt, brandId: d.event.brandId });
     setData(d);
   }, [id, key, auth]);
 
@@ -85,7 +88,7 @@ export default function ManagePage() {
   if (!data) return <p className="text-muted">Loading…</p>;
 
   const { event: ev, stats: s } = data;
-  const shareMsg = `You're invited to ${ev.title} on ${fmtDate(ev.startsAt)}! Please RSVP here: ${guestUrl}`;
+  const shareMsg = `You are invited to ${ev.title} on ${fmtDate(ev.startsAt)}. Please confirm your attendance here: ${guestUrl}`;
 
   return (
     <main className="flex flex-col gap-4">
@@ -97,17 +100,17 @@ export default function ManagePage() {
 
       {isNew && (
         <div className="alert alert-info">
-          Your event is live! Copy the <strong>guest link</strong> below and send it to your guests.
-          Bookmark this page — its link is your organizer key.
+          Your event has been created. Copy the <strong>guest link</strong> below and send it to your invitees.
+          Please bookmark this page; its address is your private organizer link.
         </div>
       )}
 
       <div className="card">
-        <h2>Share with guests</h2>
+        <h2>Invite guests</h2>
         <CopyField value={guestUrl} label="Guest link" primary />
         <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
           <a className="btn btn-sm" href={guestUrl} target="_blank" rel="noopener">Preview guest page</a>
-          <a className="btn btn-sm" href={`sms:?&body=${encodeURIComponent(shareMsg)}`}>Share via Messenger/SMS…</a>
+          <a className="btn btn-sm" href={`sms:?&body=${encodeURIComponent(shareMsg)}`}>Send by SMS</a>
         </div>
         <details className="mt-3.5">
           <summary className="cursor-pointer text-sm text-muted">Organizer link (keep private)</summary>
@@ -115,11 +118,13 @@ export default function ManagePage() {
         </details>
       </div>
 
+      <VenueCheckIn id={id} ev={ev} />
+
       <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-3">
-        <Stat value={s.headcount + (ev.capacity ? ` / ${ev.capacity}` : '')} label="Total headcount" />
-        <Stat value={s.yes} label="Going" />
-        <Stat value={s.maybe} label="Maybe" />
-        <Stat value={s.no} label="Can't go" />
+        <Stat value={s.headcount + (ev.capacity ? ` / ${ev.capacity}` : '')} label="Expected attendees" />
+        <Stat value={s.yes} label={LABEL.yes} />
+        <Stat value={s.maybe} label={LABEL.maybe} />
+        <Stat value={s.no} label={LABEL.no} />
         <Stat value={s.checked_in} label="Checked in" />
       </div>
 
@@ -127,24 +132,24 @@ export default function ManagePage() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
           <h2 className="m-0">Guest list</h2>
           <div className="flex flex-wrap items-center gap-2.5">
-            <a className="btn btn-sm" href={apiUrl(`/api/events/${id}/rsvps.csv?key=${encodeURIComponent(key)}`)}>Export CSV</a>
+            <button className="btn btn-sm" type="button" onClick={() => downloadFile(`/api/events/${id}/rsvps.csv`, `guests-${id}.csv`, auth).catch(err => window.alert(err.message))}>Export CSV</button>
             <button className="btn btn-sm" type="button" onClick={() => load().catch(err => window.alert(err.message))}>Refresh</button>
           </div>
         </div>
         <div className="mb-3 flex flex-wrap items-center gap-2.5">
-          <input className="min-w-[180px] flex-1" type="search" placeholder="Search name, email, phone…" aria-label="Search guests" value={q} onChange={e => setQ(e.target.value)} />
-          <select className="w-auto!" aria-label="Filter by answer" value={filter} onChange={e => setFilter(e.target.value)}>
-            <option value="">All answers</option>
-            <option value="yes">Going</option>
-            <option value="maybe">Maybe</option>
-            <option value="no">Can't go</option>
+          <input className="min-w-45 flex-1" type="search" placeholder="Search name, email, phone…" aria-label="Search guests" value={q} onChange={e => setQ(e.target.value)} />
+          <select className="w-auto!" aria-label="Filter by response" value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="">All responses</option>
+            <option value="yes">{LABEL.yes}</option>
+            <option value="maybe">{LABEL.maybe}</option>
+            <option value="no">{LABEL.no}</option>
           </select>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[.92rem]">
             <thead>
               <tr className="text-left text-xs tracking-wide text-muted uppercase [&>th]:border-b [&>th]:border-line [&>th]:px-2 [&>th]:py-2.5">
-                <th>Checked in</th><th>Guest</th><th>Answer</th><th>Party</th><th>Note</th><th></th>
+                <th>Checked in</th><th>Guest</th><th>Response</th><th>Party size</th><th>Message</th><th></th>
               </tr>
             </thead>
             <tbody>
@@ -155,6 +160,9 @@ export default function ManagePage() {
                       <input type="checkbox" className="size-4 accent-accent" aria-label={`Check in ${r.name}`}
                         checked={!!r.checkedIn} onChange={e => setCheckedIn(r, e.target.checked)} />
                     )}
+                    {r.checkedIn && r.checkedInAt && (
+                      <div className="mt-1 text-xs whitespace-nowrap text-muted">{fmtClock(r.checkedInAt)}</div>
+                    )}
                   </td>
                   <td className={TD}>
                     <strong>{r.name}</strong>
@@ -163,7 +171,7 @@ export default function ManagePage() {
                   </td>
                   <td className={TD}><span className={`pill pill-${r.status}`}>{LABEL[r.status]}</span></td>
                   <td className={TD}>{r.status === 'yes' ? (r.guests ? `1 + ${r.guests}` : '1') : '—'}</td>
-                  <td className={`${TD} max-w-[220px] whitespace-pre-wrap text-muted`}>{r.note}</td>
+                  <td className={`${TD} max-w-55 whitespace-pre-wrap text-muted`}>{r.note}</td>
                   <td className={TD}>
                     <button className="btn btn-sm btn-danger" type="button" onClick={() => removeGuest(r)}>Remove</button>
                   </td>
@@ -172,7 +180,7 @@ export default function ManagePage() {
             </tbody>
           </table>
         </div>
-        {data.rsvps.length === 0 && <p className="mt-3 text-sm text-muted">No RSVPs yet. Share the guest link to get started.</p>}
+        {data.rsvps.length === 0 && <p className="mt-3 text-sm text-muted">No responses yet. Send the guest link to start receiving RSVPs.</p>}
       </div>
 
       <details className="card">
@@ -186,6 +194,76 @@ export default function ManagePage() {
         <button className="btn btn-danger" type="button" onClick={deleteEvent}>Delete event</button>
       </div>
     </main>
+  );
+}
+
+const fmtClock = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const fmtWhen = iso => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// One fixed QR code per event. Print it or show it on a screen at the venue entrance;
+// guests scan it with their phone camera to confirm they arrived.
+function VenueCheckIn({ id, ev }) {
+  const [qr, setQr] = useState('');
+  const [big, setBig] = useState(false);
+  const url = `${window.location.origin}/event/${id}/checkin?c=${encodeURIComponent(ev.checkinCode || '')}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    QRCode.toDataURL(url, { width: 640, margin: 2, errorCorrectionLevel: 'M' })
+      .then(d => { if (!cancelled) setQr(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [url]);
+
+  useEffect(() => {
+    if (!big) return undefined;
+    const onKey = e => { if (e.key === 'Escape') setBig(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [big]);
+
+  if (!ev.checkinCode) return null;
+
+  return (
+    <div className="card">
+      <h2>Venue check-in</h2>
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        <div className="size-44 flex-none overflow-hidden rounded-xl border border-line bg-white p-1">
+          {qr && <img src={qr} alt="Check-in QR code" className="size-full" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="mt-0 text-muted">
+            Print this QR code or show it on a screen at the entrance. Guests scan it with their phone camera,
+            confirm their name or email, and appear as checked in on the guest list below. The code stays the same for this event.
+          </p>
+          {ev.checkin && (
+            <p className="text-sm">
+              Guests can check in from <strong>{fmtWhen(ev.checkin.opensAt)}</strong> to <strong>{fmtWhen(ev.checkin.closesAt)}</strong>.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            <button className="btn btn-sm" type="button" onClick={() => setBig(true)} disabled={!qr}>Show on screen</button>
+            <a className="btn btn-sm" href={qr || undefined} download={`checkin-qr-${id}.png`}>Download QR (PNG)</a>
+          </div>
+          <details className="mt-3.5">
+            <summary className="cursor-pointer text-sm text-muted">Check-in link</summary>
+            <div className="mt-2"><CopyField value={url} label="Check-in link" /></div>
+          </details>
+        </div>
+      </div>
+
+      {big && (
+        <div role="dialog" aria-modal="true" aria-label="Check-in QR code"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-deep p-6 text-center text-white">
+          <h2 className="m-0 max-w-2xl text-3xl text-balance text-white sm:text-4xl">{ev.title}</h2>
+          <div className="w-full max-w-[min(70vh,32rem)] rounded-3xl bg-white p-4 shadow-2xl">
+            <img src={qr} alt="Check-in QR code" className="block w-full" />
+          </div>
+          <p className="m-0 text-xl font-semibold text-sun">Scan with your phone camera to check in</p>
+          <button className="btn" type="button" onClick={() => setBig(false)}>Close</button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -3,13 +3,19 @@ import Layout from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import EventPage from './pages/EventPage.jsx';
 import ManagePage from './pages/ManagePage.jsx';
+import CheckInPage from './pages/CheckInPage.jsx';
+import RequireStaff from './components/RequireStaff.jsx';
 
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
+      {/* The guest invitation is a full-width landing page with its own navigation */}
+      <Route path="event/:id" element={<EventPage />} />
+      {/* Opened by scanning the QR code at the venue */}
+      <Route path="event/:id/checkin" element={<CheckInPage />} />
+      {/* Organizer pages: staff must sign in first */}
+      <Route element={<RequireStaff><Layout /></RequireStaff>}>
         <Route index element={<Home />} />
-        <Route path="event/:id" element={<EventPage />} />
         <Route path="manage/:id" element={<ManagePage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
@@ -21,7 +27,8 @@ function NotFound() {
   return (
     <div className="card">
       <h2>Page not found</h2>
-      <Link className="btn" to="/">Go to home</Link>
+      <p className="mb-4 text-muted">The page you requested does not exist. Please check the link and try again.</p>
+      <Link className="btn" to="/">Return to the home page</Link>
     </div>
   );
 }

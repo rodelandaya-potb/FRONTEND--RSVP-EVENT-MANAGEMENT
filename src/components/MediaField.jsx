@@ -1,0 +1,84 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { mediaSrc, uploadFile, UPLOAD_LIMITS } from '../lib/api.js';
+
+const KINDS = {
+  image: { accept: 'image/jpeg,image/png,image/webp,image/gif', noun: 'picture', formats: 'JPG, PNG, WebP or GIF' },
+  video: { accept: 'video/mp4,video/quicktime,video/webm', noun: 'video', formats: 'MP4, MOV or WebM' },
+};
+
+// Upload one picture or video. The stored path sits in a hidden input called `name`,
+// so the surrounding uncontrolled form reads it like any other field.
+export default function MediaField({ kind, name, label, hint, initial = '', onChange }) {
+  const k = KINDS[kind];
+  const inputId = useId();
+  const fileRef = useRef(null);
+  const [value, setValue] = useState(initial);
+  const [progress, setProgress] = useState(null); // null = idle, 0–1 while uploading
+  const [error, setError] = useState('');
+  const first = useRef(true);
+
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    onChange?.(); // runs after the hidden input holds the new value
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function pick(e) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow choosing the same file again
+    if (!file) return;
+    setError('');
+    if (!k.accept.split(',').includes(file.type)) return setError(`Please choose a ${k.formats} file.`);
+    if (file.size > UPLOAD_LIMITS[kind] * 1024 * 1024) return setError(`The file is too large. The limit is ${UPLOAD_LIMITS[kind]} MB.`);
+    setProgress(0);
+    try {
+      setValue(await uploadFile(file, setProgress));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  const uploading = progress != null;
+  return (
+    <div>
+      <label htmlFor={inputId}>{label} <span className="opt">(optional)</span></label>
+      <input type="hidden" name={name} value={value} />
+      <input ref={fileRef} id={inputId} type="file" accept={k.accept} className="sr-only" onChange={pick} disabled={uploading} />
+
+      {value && !uploading ? (
+        <div className="overflow-hidden rounded-xl border border-line bg-field">
+          {kind === 'image'
+            ? <img src={mediaSrc(value)} alt="" className="aspect-video w-full object-cover" />
+            : <video src={mediaSrc(value)} className="aspect-video w-full bg-black object-cover" controls muted playsInline preload="metadata" />}
+          <div className="flex flex-wrap gap-2 p-2.5">
+            <button type="button" className="btn btn-sm" onClick={() => fileRef.current.click()}>Replace {k.noun}</button>
+            <button type="button" className="btn btn-sm btn-danger" onClick={() => setValue('')}>Remove</button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button" disabled={uploading} onClick={() => fileRef.current.click()}
+          className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line bg-field px-4 py-6 text-center transition-colors hover:border-accent disabled:cursor-wait"
+        >
+          {uploading ? (
+            <>
+              <span className="text-sm font-semibold">Uploading… {Math.round(progress * 100)}%</span>
+              <span className="mt-1 h-1.5 w-full max-w-48 overflow-hidden rounded-full bg-line">
+                <span className="block h-full bg-accent transition-[width]" style={{ width: `${progress * 100}%` }} />
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-accent">Upload a {k.noun}</span>
+              <span className="text-xs text-muted">{k.formats}, up to {UPLOAD_LIMITS[kind]} MB</span>
+            </>
+          )}
+        </button>
+      )}
+
+      {error && <p className="hint text-no!" role="alert">{error}</p>}
+      {hint && !error && <p className="hint">{hint}</p>}
+    </div>
+  );
+}
