@@ -14,7 +14,7 @@ export default function Layout() {
       <header className="mb-8 flex items-center justify-between gap-3">
         <Link className="text-ink no-underline" to="/"><Brand sub="Events" /></Link>
         <div className="flex items-center gap-3">
-          {onManage && <Link className="btn btn-sm" to="/">All my events</Link>}
+          {onManage && <Link className="btn btn-sm" to="/">All events</Link>}
           <AccountMenu />
         </div>
       </header>

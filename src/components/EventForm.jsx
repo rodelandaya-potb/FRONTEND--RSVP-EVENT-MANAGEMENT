@@ -135,19 +135,43 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
       <Alert alert={alert} className="mb-5" />
       <div className="flex flex-col gap-6">
         <Section title="Basic information" hint="Shown at the top of the invitation.">
-          <div className="sm:col-span-2">
-            <label htmlFor="f-brand">Company brand</label>
-            <select
-              id="f-brand" name="brandId" value={selBrand}
-              onChange={e => { setSelBrand(e.target.value); onBrandChange?.(e.target.value); }}
-            >
-              {BRANDS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-            <p className="mt-1.5 mb-0 text-sm text-muted">The invitation and organizer page use this company's logo, colors, fonts and name.</p>
-          </div>
+          {initial.id ? (
+            // An existing event keeps the brand it was created with
+            <div className="sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-semibold">Company brand</span>
+              <input type="hidden" name="brandId" value={selBrand} />
+              <div className="flex items-center gap-3 rounded-xl border border-line bg-bg px-3 py-2.5">
+                <img src={brandById(selBrand).logo} alt="" className="size-8 flex-none rounded-md bg-white object-contain" />
+                <span className="font-semibold">{brandById(selBrand).name}</span>
+              </div>
+              <p className="mt-1.5 mb-0 text-sm text-muted">The company brand is set when the event is created and cannot be changed.</p>
+            </div>
+          ) : (
+            <div className="sm:col-span-2">
+              <label htmlFor="f-brand">Company brand</label>
+              <select
+                id="f-brand" name="brandId" value={selBrand}
+                onChange={e => { setSelBrand(e.target.value); onBrandChange?.(e.target.value); }}
+              >
+                {BRANDS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <p className="mt-1.5 mb-0 text-sm text-muted">The invitation and organizer page use this company's logo, colors, fonts and name.</p>
+            </div>
+          )}
           <div className="sm:col-span-2">
             <label htmlFor="f-title">Event name</label>
-            <input id="f-title" name="title" required maxLength={120} placeholder="e.g. Ticketing & Bills Payment Orientation" defaultValue={initial.title || ''} />
+            {initial.id ? (
+              // An existing event keeps the name it was created with
+              <>
+                <input
+                  id="f-title" name="title" readOnly aria-describedby="f-title-hint" defaultValue={initial.title || ''}
+                  className="cursor-default bg-bg font-semibold"
+                />
+                <p className="mt-1.5 mb-0 text-sm text-muted" id="f-title-hint">The event name is set when the event is created and cannot be changed.</p>
+              </>
+            ) : (
+              <input id="f-title" name="title" required maxLength={120} placeholder="e.g. Ticketing & Bills Payment Orientation" defaultValue={initial.title || ''} />
+            )}
           </div>
           <div className="sm:col-span-2">
             <label htmlFor="f-host">Hosted by <Opt /></label>

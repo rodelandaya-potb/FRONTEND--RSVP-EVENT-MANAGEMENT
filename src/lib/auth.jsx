@@ -1,47 +1,70 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { setToken } from './api.js';
-import { supabase } from './supabase.js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api, setToken } from './api.js';
 
-// Staff sign-in through Supabase. Organizer pages (home, create, manage) need a signed-in staff member;
-// guest pages (invitation, venue check-in) never do. There is no sign-up: accounts are added in Supabase.
+// Staff sign-in, handled by the backend (which uses Supabase). Organizer pages (home, create, manage)
+// need a signed-in staff member; guest pages (invitation, venue check-in) never do.
+// The session { accessToken, refreshToken, expiresAt, user } is kept on this device.
 const AuthContext = createContext(null);
+const STORE = 'rsvp.session';
 
-const toUser = u => {
-  const meta = u.user_metadata || {};
-  return { id: u.id, email: u.email, name: meta.full_name || meta.name || '' };
-};
+function loadSession() {
+  try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; }
+}
+function saveSession(s) {
+  try { s ? localStorage.setItem(STORE, JSON.stringify(s)) : localStorage.removeItem(STORE); } catch { /* storage unavailable */ }
+  setToken(s?.accessToken || '');
+}
 
 export function AuthProvider({ children }) {
-  // status: 'loading' | 'ready' | 'unconfigured'
-  const [state, setState] = useState({ status: supabase ? 'loading' : 'unconfigured', user: null });
+  const [state, setState] = useState({ status: 'loading', user: null });
+  const timer = useRef(null);
+
+  const signOutLocally = useCallback(() => {
+    clearTimeout(timer.current);
+    saveSession(null);
+    setState({ status: 'ready', user: null });
+  }, []);
+
+  // Keeps the session and renews the access token a minute before it expires
+  const keep = useCallback(function keepSession(s) {
+    saveSession(s);
+    setState({ status: 'ready', user: s.user });
+    clearTimeout(timer.current);
+    const wait = Math.max(5000, new Date(s.expiresAt).getTime() - Date.now() - 60e3);
+    timer.current = setTimeout(async () => {
+      try {
+        keepSession(await api('/api/auth/refresh', { method: 'POST', body: { refreshToken: s.refreshToken } }));
+      } catch (err) {
+        if (/sign in/i.test(err.message)) signOutLocally();
+      }
+    }, wait);
+  }, [signOutLocally]);
 
   useEffect(() => {
-    if (!supabase) return undefined;
-    const apply = session => {
-      setToken(session?.access_token || '');
-      setState({ status: 'ready', user: session ? toUser(session.user) : null });
-    };
-    supabase.auth.getSession().then(({ data }) => apply(data.session));
-    // Also fires when Supabase refreshes the token, so API requests always carry a valid one
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => apply(session));
-    // The backend rejected the token: sign out so the sign-in page shows
-    const onRejected = () => supabase.auth.signOut();
-    window.addEventListener('rsvp:signed-out', onRejected);
-    return () => { data.subscription.unsubscribe(); window.removeEventListener('rsvp:signed-out', onRejected); };
-  }, []);
+    const s = loadSession();
+    if (!s?.refreshToken) { setState({ status: 'ready', user: null }); return undefined; }
+    (async () => {
+      try {
+        // Fresh tokens on every visit; also confirms the account still exists
+        keep(await api('/api/auth/refresh', { method: 'POST', body: { refreshToken: s.refreshToken } }));
+      } catch (err) {
+        if (/sign in/i.test(err.message)) signOutLocally();
+        else keep(s); // server unreachable: keep the saved sign-in and try again later
+      }
+    })();
+    // The backend rejected the token on some request: show the sign-in page
+    window.addEventListener('rsvp:signed-out', signOutLocally);
+    return () => { clearTimeout(timer.current); window.removeEventListener('rsvp:signed-out', signOutLocally); };
+  }, [keep, signOutLocally]);
 
   const login = useCallback(async (email, password) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      throw new Error(/invalid login credentials/i.test(error.message)
-        ? 'The email or password is incorrect.'
-        : /email not confirmed/i.test(error.message)
-          ? 'This account is not confirmed yet. Please contact your administrator.'
-          : error.message);
-    }
-  }, []);
+    keep(await api('/api/auth/login', { method: 'POST', body: { email, password } }));
+  }, [keep]);
 
-  const logout = useCallback(() => supabase?.auth.signOut(), []);
+  const logout = useCallback(async () => {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* signed out on this device anyway */ }
+    signOutLocally();
+  }, [signOutLocally]);
 
   const value = useMemo(() => ({ ...state, login, logout }), [state, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

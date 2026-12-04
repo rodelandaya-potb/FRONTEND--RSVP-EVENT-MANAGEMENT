@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTitle } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { BRANDS } from '../lib/brands.js';
@@ -10,7 +10,6 @@ const ALL_BRANDS = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${na
 // Shown in place of any organizer page until a staff member signs in.
 // The address stays the same, so an organizer link opens its event right after signing in.
 export default function LoginPage() {
-  const auth = useAuth();
   useTitle(`Sign in | ${ALL_BRANDS}`);
 
   return (
@@ -23,16 +22,7 @@ export default function LoginPage() {
       <main className="relative mx-auto flex max-w-md flex-col gap-6">
         <GroupBrands />
 
-        {auth.status === 'unconfigured' ? (
-          <Card>
-            <h1 className="m-0 text-2xl text-deep">Sign-in is not set up yet</h1>
-            <p className="mb-0 text-muted">
-              Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to the frontend .env file, then restart the app.
-            </p>
-          </Card>
-        ) : (
-          <SignInForm />
-        )}
+        <SignInForm />
       </main>
     </div>
   );
@@ -62,21 +52,41 @@ function useSubmit(action) {
 function SignInForm() {
   const { login } = useAuth();
   const [show, setShow] = useState(false);
-  const { busy, error, submit } = useSubmit(f => login(f.get('email'), f.get('password')));
+  const formRef = useRef(null);
+  // The fields stay locked until the person clicks into them, so the browser does not fill in a saved
+  // email and password when the page opens. Saved logins are still offered once a field is focused.
+  const [unlocked, setUnlocked] = useState(false);
+  const { busy, error, setError, submit } = useSubmit(async f => {
+    try {
+      await login(f.get('email'), f.get('password'));
+    } catch (err) {
+      formRef.current.elements.password.value = ''; // retype the password after a failed sign-in
+      throw err;
+    }
+  });
+
+  // Coming back with the browser's Back button can restore an old page: start blank again
+  useEffect(() => {
+    const onShow = e => { if (e.persisted) { formRef.current?.reset(); setError(''); } };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, [setError]);
+
+  const field = { readOnly: !unlocked, onFocus: () => setUnlocked(true), onInput: () => error && setError('') };
 
   return (
     <Card>
       <h1 className="m-0 text-2xl text-deep">Sign in</h1>
       <p className="mt-1 mb-6 text-muted">Use your staff account to create events and manage guest lists.</p>
-      <form onSubmit={submit} className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={submit} autoComplete="off" className="flex flex-col gap-4">
         {error && <div role="alert" className="alert alert-error animate-rise">{error}</div>}
         <div>
           <label htmlFor="li-email">Email address</label>
-          <input id="li-email" name="email" type="email" required autoComplete="username" autoFocus />
+          <input id="li-email" name="email" type="email" required autoComplete="off" {...field} />
         </div>
         <div>
           <label htmlFor="li-password">Password</label>
-          <input id="li-password" name="password" type={show ? 'text' : 'password'} required autoComplete="current-password" />
+          <input id="li-password" name="password" type={show ? 'text' : 'password'} required autoComplete="current-password" {...field} />
           <ShowPassword show={show} onChange={setShow} />
         </div>
         <button type="submit" disabled={busy} className="cta-btn mt-1 w-full">{busy ? 'Signing in…' : 'Sign in'}</button>

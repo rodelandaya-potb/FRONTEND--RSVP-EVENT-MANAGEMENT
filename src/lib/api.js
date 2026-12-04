@@ -52,7 +52,7 @@ export async function downloadFile(path, filename, headers = {}) {
 // Pictures and videos uploaded to the backend are stored as "/uploads/…"; outside links stay as they are.
 export const mediaSrc = u => (u && u.startsWith('/uploads/') ? API_BASE + u : u || '');
 
-export const UPLOAD_LIMITS = { image: 8, video: 60 }; // MB, same as the backend
+export const UPLOAD_LIMITS = { image: 8, video: 50 }; // MB, same as the backend
 
 // Uploads one file and reports progress (0–1). Resolves to the stored path, e.g. "/uploads/abc.jpg".
 export function uploadFile(file, onProgress) {
@@ -98,22 +98,6 @@ export const fromLocalInput = v => (v ? new Date(v).toISOString() : null);
 
 // Hash params like #key=abc&t=xyz (kept out of server logs)
 export const hashParams = hash => new URLSearchParams((hash || '').replace(/^#/, ''));
-
-// Events this browser created (organizer keys) are remembered locally
-const STORE = 'rsvp.myEvents';
-export function myEvents() {
-  try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; }
-}
-export function rememberEvent(ev) {
-  try {
-    const list = myEvents().filter(e => e.id !== ev.id);
-    list.unshift(ev);
-    localStorage.setItem(STORE, JSON.stringify(list.slice(0, 50)));
-  } catch { /* storage unavailable */ }
-}
-export function forgetEvent(id) {
-  try { localStorage.setItem(STORE, JSON.stringify(myEvents().filter(e => e.id !== id))); } catch { /* ignore */ }
-}
 
 // A guest's own RSVP on this browser: { id, token }
 export function loadMyRsvp(eventId) {

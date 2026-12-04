@@ -7,6 +7,7 @@ import { STATUS_LABEL, additionalGuests } from '../lib/labels.js';
 import { useEventBrand } from '../lib/brand.jsx';
 
 const EMPTY = { status: '', name: '', email: '', phone: '', guests: '0', note: '' };
+const ALREADY = 'You have already responded to this invitation.'; // returning guest: no confetti
 const DONE_LABEL = {
   yes: 'Your attendance is confirmed. We look forward to seeing you.',
   maybe: 'Your response is recorded as tentative. Please confirm once your plans are settled.',
@@ -63,7 +64,7 @@ export default function EventPage() {
         setMine(saved);
         setForm({ status: r.status, name: r.name, email: r.email, phone: r.phone || '', guests: String(r.guests), note: r.note || '' });
         setDoneStatus(r.status);
-        setDone('You have already responded to this invitation.');
+        setDone(ALREADY);
       } catch {
         saveMyRsvp(id, null);
       }
@@ -125,7 +126,7 @@ export default function EventPage() {
       <div className="theme-guest grid min-h-screen place-items-center bg-bg px-6 text-ink">
         {loadError
           ? <div className="max-w-md text-center"><h1 className="text-2xl">Invitation unavailable</h1><p className="text-muted">{loadError}</p></div>
-          : <p className="text-muted">Loading your invitation…</p>}
+          : <LoadingInvite />}
       </div>
     );
   }
@@ -145,6 +146,7 @@ export default function EventPage() {
   return (
     <div className="theme-guest min-h-screen bg-bg text-ink">
       <Nav links={links} />
+      <FlyingPlane />
       <main>
         <Hero ev={ev} name={name} responded={!!(done && mine)} />
         <Details ev={ev} online={online} />
@@ -221,23 +223,113 @@ function Reveal({ as: Tag = 'div', i = 0, className = '', style, children, ...re
 
 // Staggered entrance for the hero, played once on load.
 const enter = n => ({ animationDelay: `${120 + n * 110}ms` });
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PLANE = 'M-30 0 L20 -4 L35 0 L20 4 Z M-5 -3 L-20 -30 L-10 -30 L12 -3 Z M-5 3 L-20 30 L-10 30 L12 3 Z M-27 -2 L-36 -14 L-31 -14 L-20 -2 Z M-27 2 L-36 14 L-31 14 L-20 2 Z';
+
+// While the invitation loads: the plane from the boarding pass, floating, with three bouncing dots
+function LoadingInvite() {
+  return (
+    <div role="status" className="flex flex-col items-center gap-5">
+      <svg viewBox="-40 -34 80 68" aria-hidden="true" className="size-14 animate-float fill-lagoon"><path d={PLANE} /></svg>
+      <div aria-hidden="true" className="flex gap-1.5">
+        {[0, 1, 2].map(i => <span key={i} className="size-2 animate-bob rounded-full bg-lagoon" style={{ animationDelay: `${i * 150}ms` }} />)}
+      </div>
+      <p className="m-0 text-muted">Loading your invitation…</p>
+    </div>
+  );
+}
+
+// One plane that crosses the screen now and then on a different curved route each time, over the
+// whole page as the guest scrolls. It never blocks a click, and is left out for reduced motion.
+function FlyingPlane() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reducedMotion() || !CSS.supports?.('offset-path', 'path("M0 0L1 1")')) return undefined;
+    let timer;
+    let anim;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    function fly() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const ltr = Math.random() < 0.5; // left to right, or the other way
+      const [x0, x3] = ltr ? [-80, w + 80] : [w + 80, -80];
+      const y0 = rnd(0.15, 0.85) * h;
+      const y3 = rnd(0.15, 0.85) * h;
+      const c1 = [x0 + (x3 - x0) * 0.33, rnd(0.05, 0.95) * h];
+      const c2 = [x0 + (x3 - x0) * 0.66, rnd(0.05, 0.95) * h];
+      el.style.offsetPath = `path("M${x0} ${y0} C${c1[0]} ${c1[1]}, ${c2[0]} ${c2[1]}, ${x3} ${y3}")`;
+      anim = el.animate(
+        [{ offsetDistance: '0%', opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.94 }, { offsetDistance: '100%', opacity: 0 }],
+        { duration: Math.max(7000, w * 7), easing: 'ease-in-out', fill: 'both' },
+      );
+      anim.onfinish = () => { timer = setTimeout(fly, rnd(4000, 9000)); }; // rest, then a new route
+    }
+    timer = setTimeout(fly, 1800); // after the hero has come in
+    return () => { clearTimeout(timer); anim?.cancel(); };
+  }, []);
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
+      <svg ref={ref} viewBox="-40 -34 80 68" className="absolute top-0 left-0 size-10 opacity-0 [offset-rotate:auto]">
+        <path d={PLANE} className="fill-sun stroke-deep" strokeWidth="3" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+}
+
+// The section currently on screen, for the highlight in the top bar
+function useActiveSection(ids) {
+  const [active, setActive] = useState('');
+  const key = ids.join(',');
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return undefined;
+    const seen = new Map();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => seen.set(e.target.id, e.isIntersecting));
+      setActive(key.split(',').find(id => seen.get(id)) || '');
+    }, { rootMargin: '-45% 0px -50% 0px' }); // a thin band across the middle of the screen
+    key.split(',').forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
+    return () => io.disconnect();
+  }, [key]);
+  return active;
+}
 
 function Nav({ links }) {
+  const active = useActiveSection(links.map(([to]) => to));
   return (
     <header className="sticky top-0 z-20 border-b border-white/10 bg-deep/95 backdrop-blur">
       <nav aria-label="Invitation" className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <Brand size="size-12" light />
         <ul className="m-0 hidden list-none items-center gap-7 p-0 md:flex">
           {links.filter(([to]) => to !== 'rsvp').map(([to, label]) => (
-            <li key={to}><a href={`#${to}`} className="text-sm font-medium text-white/80 no-underline hover:text-white">{label}</a></li>
+            <li key={to}>
+              <a
+                href={`#${to}`} aria-current={active === to ? 'true' : undefined}
+                className={`relative py-1 text-sm font-medium no-underline transition-colors hover:text-white ${active === to ? 'text-white' : 'text-white/75'}`}
+              >
+                {label}
+                <span aria-hidden="true" className={`absolute inset-x-0 -bottom-0.5 h-0.5 origin-left rounded-full bg-sun transition-transform duration-500 ${active === to ? 'scale-x-100' : 'scale-x-0'}`} />
+              </a>
+            </li>
           ))}
         </ul>
-        <a href="#rsvp" className="rounded-full bg-sun px-4 py-2 text-sm font-bold text-cta-ink no-underline transition hover:-translate-y-0.5 hover:brightness-105">
+        <a
+          href="#rsvp"
+          className={`rounded-full bg-sun px-4 py-2 text-sm font-bold text-cta-ink no-underline transition hover:-translate-y-0.5 hover:brightness-105 ${active === 'rsvp' ? 'ring-4 ring-sun/30' : ''}`}
+        >
           RSVP
         </a>
       </nav>
+      <div aria-hidden="true" className="scroll-progress absolute inset-x-0 -bottom-px h-0.5 bg-linear-to-r from-sun to-sky" />
     </header>
   );
+}
+
+// The event name rises in one word at a time
+function TitleWords({ text, from }) {
+  return text.split(/(\s+)/).map((w, i) => (/^\s+$/.test(w)
+    ? w
+    : <span key={i} className="inline-block animate-rise" style={{ animationDelay: `${from + i * 45}ms` }}>{w}</span>));
 }
 
 function Hero({ ev, name, responded }) {
@@ -259,8 +351,8 @@ function Hero({ ev, name, responded }) {
           <p className="animate-rise mt-1 mb-4 text-white/70" style={enter(1)}>
             {ev.hostName ? `${ev.hostName} requests the pleasure of your company at` : 'You are cordially invited to'}
           </p>
-          <h1 className="animate-rise m-0 text-[clamp(2.25rem,7vw,4rem)] leading-[1.02] font-display font-bold tracking-tight text-balance wrap-break-word" style={enter(2)}>
-            {ev.title}
+          <h1 className="m-0 text-[clamp(2.25rem,7vw,4rem)] leading-[1.02] font-display font-bold tracking-tight text-balance wrap-break-word">
+            <TitleWords text={ev.title} from={340} />
           </h1>
           <p className="animate-rise mt-5 mb-0 text-lg font-semibold text-sun" style={enter(3)}>{fmtDay(ev.startsAt)}</p>
 
@@ -411,8 +503,8 @@ function Details({ ev, online }) {
     <section id="details" className="px-5 sm:px-8">
       <div className="relative mx-auto -mt-8 max-w-6xl">
         <Reveal as="dl" className={`m-0 grid gap-px overflow-hidden rounded-3xl bg-line shadow-card sm:grid-cols-2 ${items.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
-          {items.map(([icon, label, value]) => (
-            <div key={label} className="flex gap-4 bg-surface p-6">
+          {items.map(([icon, label, value], j) => (
+            <div key={label} className="rise-in flex gap-4 bg-surface p-6" style={{ '--j': j }}>
               <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 flex-none fill-none stroke-lagoon stroke-[1.8]">
                 <path d={STRIP_ICONS[icon]} strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -462,9 +554,9 @@ function Program({ items }) {
         {items.map((it, i) => (
           <Reveal as="li" key={i} i={i} className="relative grid gap-x-10 gap-y-1.5 pb-9 pl-9 last:pb-0 sm:grid-cols-[6.5rem_1fr] sm:pl-0">
             {i < items.length - 1 && (
-              <span aria-hidden="true" className="absolute top-5 bottom-0 left-1.25 border-l-2 border-dashed border-line sm:left-30.75" />
+              <span aria-hidden="true" className="draw-y absolute top-5 bottom-0 left-1.25 border-l-2 border-dashed border-line sm:left-30.75" />
             )}
-            <span aria-hidden="true" className="absolute top-1.5 left-0 size-3 rounded-full bg-sun ring-4 ring-sun/25 sm:left-29.5" />
+            <span aria-hidden="true" className="absolute top-1.5 left-0 size-3 animate-pulse-ring rounded-full bg-sun sm:left-29.5" style={{ animationDelay: `${i * 300}ms` }} />
             <p className="m-0 sm:text-right">
               <span className="inline-block rounded-full bg-accent-soft px-2.5 py-0.5 text-sm font-bold text-accent tabular-nums">{it.time || '—'}</span>
             </p>
@@ -549,7 +641,7 @@ function PassStub({ ev, form, done, online }) {
         {done ? (
           <span key={done} className="animate-pop rotate-6 rounded-md border-2 border-current px-2 py-0.5 text-sm font-bold">{STAMP[done]}</span>
         ) : (
-          <svg viewBox="-40 -34 80 68" className="size-7 fill-current"><path d="M-30 0 L20 -4 L35 0 L20 4 Z M-5 -3 L-20 -30 L-10 -30 L12 -3 Z M-5 3 L-20 30 L-10 30 L12 3 Z M-27 -2 L-36 -14 L-31 -14 L-20 -2 Z M-27 2 L-36 14 L-31 14 L-20 2 Z" /></svg>
+          <svg viewBox="-40 -34 80 68" className="size-7 fill-current"><path d={PLANE} /></svg>
         )}
       </div>
       <Field label="Guest" faded={!form.name}>{form.name || 'Your name'}</Field>
@@ -560,11 +652,18 @@ function PassStub({ ev, form, done, online }) {
       </div>
       {ev.location && <Field label="Venue" clamp="line-clamp-2">{online ? 'Online' : ev.location}</Field>}
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Attendance" faded={!status}>{status ? STATUS_LABEL[status] : 'Not selected yet'}</Field>
-        {party > 0 && <Field label="Party">{party === 1 ? '1 person' : `${party} people`}</Field>}
+        {/* The value drops in again each time the guest changes it */}
+        <Field label="Attendance" faded={!status}>
+          <span key={status} className="inline-block animate-tick">{status ? STATUS_LABEL[status] : 'Not selected yet'}</span>
+        </Field>
+        {party > 0 && <Field label="Party"><span key={party} className="inline-block animate-tick">{party === 1 ? '1 person' : `${party} people`}</span></Field>}
       </div>
       <div className="mt-auto pt-2">
-        <div className="h-10 opacity-80" style={{ backgroundImage: BARCODE }} />
+        <div className="relative h-10 overflow-hidden">
+          <div className="h-full opacity-80" style={{ backgroundImage: BARCODE }} />
+          {/* Scanned once the response is saved */}
+          {done && <span key={done} className="absolute inset-y-0 left-0 w-1/4 animate-scan bg-linear-to-r from-transparent via-white/80 to-transparent" />}
+        </div>
       </div>
     </div>
   );
@@ -587,8 +686,13 @@ function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit, onWithdraw })
               />
               <label
                 htmlFor={`s-${c.value}`}
-                className={`m-0 block cursor-pointer rounded-2xl border-2 border-line px-3 py-4 text-center font-bold transition hover:-translate-y-0.5 hover:border-lagoon/40 active:scale-97 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-lagoon ${c.checked}`}
+                className={`m-0 flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-line px-3 py-4 text-center font-bold transition hover:-translate-y-0.5 hover:border-lagoon/40 active:scale-97 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-lagoon ${c.checked}`}
               >
+                {form.status === c.value && (
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 flex-none animate-pop fill-none stroke-current stroke-[2.5]">
+                    <path d="m5 12.5 4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
                 {c.label}
               </label>
             </div>
@@ -642,6 +746,7 @@ function Success({ message, status, form, editUrl, calendarUrl, onChange }) {
   const party = status === 'yes' ? 1 + Number(form.guests || 0) : 0;
   return (
     <div role="status" className="animate-rise p-6 sm:p-9">
+      {status === 'yes' && message !== ALREADY && <Confetti key={message} />}
       <div className="flex items-start gap-4">
         <span aria-hidden="true" className="grid size-12 flex-none animate-pop place-items-center rounded-full bg-sun text-cta-ink [animation-delay:200ms]">
           <svg viewBox="0 0 24 24" className="size-6 fill-none stroke-current stroke-[2.5]"><path d="m5 12.5 4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -669,6 +774,39 @@ function Success({ message, status, form, editUrl, calendarUrl, onChange }) {
         )}
         {onChange && <button className="btn rounded-full px-6 py-3" type="button" onClick={onChange}>Change my response</button>}
       </div>
+    </div>
+  );
+}
+
+// A short burst of brand-colored confetti over the page when a guest confirms they will attend.
+// Not shown to people who prefer reduced motion, and removed once it has fallen.
+const CONFETTI_COLORS = ['var(--brand-sun)', 'var(--brand-sky)', 'var(--brand-primary)', 'var(--brand-tangerine)', '#ffffff'];
+function Confetti({ count = 70 }) {
+  const [pieces] = useState(() => (reducedMotion() ? [] : Array.from({ length: count }, (_, i) => ({
+    left: Math.random() * 100,
+    x: `${(Math.random() - 0.5) * 30}vw`,
+    r: `${(Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 540)}deg`,
+    d: `${2.2 + Math.random() * 1.6}s`,
+    delay: `${Math.random() * 0.4}s`,
+    w: 6 + Math.random() * 6,
+    round: i % 3 === 0,
+    color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+  }))));
+  const [gone, setGone] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setGone(true), 4500); return () => clearTimeout(t); }, []);
+  if (gone || !pieces.length) return null;
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          className={`absolute -top-4 block animate-confetti ${p.round ? 'rounded-full' : 'rounded-[2px]'}`}
+          style={{
+            left: `${p.left}%`, width: p.w, height: p.round ? p.w : p.w * 1.6, background: p.color,
+            '--x': p.x, '--r': p.r, '--d': p.d, '--delay': p.delay,
+          }}
+        />
+      ))}
     </div>
   );
 }

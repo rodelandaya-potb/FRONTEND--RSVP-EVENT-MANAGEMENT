@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import EventForm from '../components/EventForm.jsx';
 import { Alert, CopyField, useTitle } from '../components/ui.jsx';
-import { api, downloadFile, fmtDate, forgetEvent, guestPath, hashParams, managePath, rememberEvent, siteUrl } from '../lib/api.js';
+import { api, downloadFile, fmtDate, guestPath, hashParams, managePath, siteUrl } from '../lib/api.js';
 import { STATUS_LABEL as LABEL } from '../lib/labels.js';
 import { useEventBrand } from '../lib/brand.jsx';
 
@@ -33,7 +33,6 @@ export default function ManagePage() {
 
   const load = useCallback(async () => {
     const d = await api(`/api/events/${id}/admin`, { headers: auth });
-    rememberEvent({ id, adminKey: key, title: d.event.title, startsAt: d.event.startsAt, brandId: d.event.brandId });
     setData(d);
   }, [id, key, auth]);
 
@@ -79,7 +78,6 @@ export default function ManagePage() {
     if (!window.confirm('Delete this event and all its RSVPs? This cannot be undone.')) return;
     try {
       await api(`/api/events/${id}`, { method: 'DELETE', headers: auth });
-      forgetEvent(id);
       navigate('/');
     } catch (err) { window.alert(err.message); }
   }

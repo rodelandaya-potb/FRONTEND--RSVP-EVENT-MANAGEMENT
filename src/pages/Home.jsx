@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import AccountMenu from '../components/AccountMenu.jsx';
 import Brand from '../components/Brand.jsx';
 import EventForm from '../components/EventForm.jsx';
 import GuestPreview from '../components/GuestPreview.jsx';
 import { useTitle } from '../components/ui.jsx';
-import { api, managePath, myEvents, rememberEvent } from '../lib/api.js';
+import { api, managePath } from '../lib/api.js';
 import { useBrandChoice } from '../lib/brand.jsx';
 import { BRANDS, DEFAULT_BRAND } from '../lib/brands.js';
 
@@ -22,14 +22,19 @@ export default function Home() {
   const [brand, chooseBrand] = useBrandChoice();
   useTitle(`Event RSVP | ${brand.name}`);
   const navigate = useNavigate();
-  const [allMine] = useState(myEvents);
-  // Only this brand's events; events saved before brands existed belong to the default brand
-  const mine = allMine.filter(e => (e.brandId || DEFAULT_BRAND.id) === brand.id);
+  // Every event of the Group, shared by all staff. Only the chosen brand's events are listed;
+  // events saved before brands existed belong to the default brand.
+  const [allEvents, setAllEvents] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    api('/api/events').then(list => { if (!cancelled) setAllEvents(upcomingFirst(list)); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const mine = allEvents.filter(e => (e.brandId || DEFAULT_BRAND.id) === brand.id);
   const [draft, setDraft] = useState({});
 
   async function create(data) {
     const { id, adminKey } = await api('/api/events', { method: 'POST', body: data });
-    rememberEvent({ id, adminKey, title: data.title, startsAt: data.startsAt, brandId: data.brandId });
     navigate(`${managePath(id)}#key=${encodeURIComponent(adminKey)}&new=1`);
   }
 
@@ -42,7 +47,7 @@ export default function Home() {
           <Brand size="size-20" light sub="Events" />
           <div className="flex items-center gap-3 sm:gap-5">
             <BrandPicker brand={brand} onChange={chooseBrand} />
-            {mine.length > 0 && <a href="#mine" className="hidden text-sm font-medium text-white/80 no-underline hover:text-white sm:inline">Your events</a>}
+            {mine.length > 0 && <a href="#mine" className="hidden text-sm font-medium text-white/80 no-underline hover:text-white sm:inline">Events</a>}
             <a href="#create" className="rounded-full bg-sun px-4 py-2 text-sm font-bold text-cta-ink no-underline transition hover:-translate-y-0.5 hover:brightness-105">
               Create an event
             </a>
@@ -163,11 +168,20 @@ function HeroArt() {
   );
 }
 
+// Upcoming events first (soonest on top), then past events (most recent on top)
+function upcomingFirst(list) {
+  const t = Date.now();
+  const at = e => new Date(e.startsAt).getTime();
+  const next = list.filter(e => at(e) >= t).sort((a, b) => at(a) - at(b));
+  const past = list.filter(e => at(e) < t).sort((a, b) => at(b) - at(a));
+  return [...next, ...past];
+}
+
 function MyEvents({ events }) {
   const now = Date.now();
   return (
     <section id="mine" aria-labelledby="mine-title" className="scroll-mt-6">
-      <h2 id="mine-title" className="mb-4 text-xl font-display font-bold">Your events</h2>
+      <h2 id="mine-title" className="mb-4 text-xl font-display font-bold">Events</h2>
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {events.map(e => {
           const d = e.startsAt ? new Date(e.startsAt) : null;
