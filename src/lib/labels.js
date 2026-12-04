@@ -3,3 +3,8 @@ export const STATUS_LABEL = { yes: 'Attending', maybe: 'Tentative', no: 'Not att
 export const STATUS_ORDER = ['yes', 'maybe', 'no'];
 
 export const additionalGuests = n => (n === 1 ? '1 additional guest' : `${n} additional guests`);
+
+// Mobile number: digits with optional +, spaces, dashes, dots or brackets, at least 7 digits (same rule as the backend)
+// (Browsers read `pattern` with the "v" flag, so ( ) . - are escaped inside the brackets.)
+export const PHONE_PATTERN = String.raw`\s*\+?[\d\s\(\)\.\-]*(?:\d[\s\(\)\.\-]*){7,}`;
+export const PHONE_HINT = 'Enter a mobile number with at least 7 digits, for example 0917 123 4567';

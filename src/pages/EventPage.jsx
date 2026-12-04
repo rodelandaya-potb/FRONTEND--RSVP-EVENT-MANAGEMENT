@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import Brand from '../components/Brand.jsx';
 import { CopyField, useTitle } from '../components/ui.jsx';
 import { api, apiUrl, guestPath, hashParams, loadMyRsvp, mediaSrc, saveMyRsvp, siteUrl } from '../lib/api.js';
-import { STATUS_LABEL, additionalGuests } from '../lib/labels.js';
+import { PHONE_HINT, PHONE_PATTERN, STATUS_LABEL, additionalGuests } from '../lib/labels.js';
 import { useEventBrand } from '../lib/brand.jsx';
 
 const EMPTY = { status: '', name: '', email: '', phone: '', guests: '0', note: '' };
@@ -822,8 +822,8 @@ function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit, onWithdraw })
           <input id="r-email" type="email" required maxLength={200} autoComplete="email" value={form.email} onChange={e => set('email', e.target.value)} />
         </div>
         <div>
-          <label htmlFor="r-phone">Mobile number <span className="opt">(optional)</span></label>
-          <input id="r-phone" type="tel" maxLength={40} autoComplete="tel" value={form.phone} onChange={e => set('phone', e.target.value)} />
+          <label htmlFor="r-phone">Mobile number</label>
+          <input id="r-phone" type="tel" required maxLength={40} autoComplete="tel" pattern={PHONE_PATTERN} title={PHONE_HINT} value={form.phone} onChange={e => set('phone', e.target.value)} />
         </div>
         {ev.maxPlusOnes > 0 && form.status === 'yes' && (
           <div className="animate-rise">

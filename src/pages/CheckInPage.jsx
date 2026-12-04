@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router';
 import Brand from '../components/Brand.jsx';
 import { useTitle } from '../components/ui.jsx';
 import { api, loadMyRsvp } from '../lib/api.js';
+import { PHONE_HINT, PHONE_PATTERN } from '../lib/labels.js';
 import { useEventBrand } from '../lib/brand.jsx';
 
 const fmtTime = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -24,6 +25,8 @@ export default function CheckInPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [notFound, setNotFound] = useState(''); // email with no response: offer to register as a walk-in
+  const [walkIn, setWalkIn] = useState(false); // showing the walk-in registration form
   useTitle(ev ? `Check in | ${ev.title}` : 'Event check-in');
   useEventBrand(ev?.brandId);
 
@@ -58,7 +61,8 @@ export default function CheckInPage() {
     try {
       setResult(await api(`/api/events/${id}/checkin`, { method: 'POST', body: { code, ...body } }));
     } catch (err) {
-      setError(err.message);
+      if (err.status === 404 && body.email && !body.walkIn) setNotFound(body.email.trim());
+      else setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -103,7 +107,23 @@ export default function CheckInPage() {
               <Card>
                 {error && <div role="alert" className="alert alert-error mb-5 animate-rise">{error}</div>}
 
-                {me && !useEmail ? (
+                {walkIn ? (
+                  <WalkInForm
+                    email={notFound} maxGuests={ev.maxPlusOnes ?? 0} busy={busy}
+                    onSubmit={f => checkIn({ walkIn: true, ...f })}
+                    onBack={() => { setWalkIn(false); setError(''); }}
+                  />
+                ) : notFound ? (
+                  <>
+                    <h2 className="m-0 text-xl text-deep">No response found</h2>
+                    <p className="mt-1 mb-6 text-muted">
+                      We could not find a response for <strong className="text-ink wrap-break-word">{notFound}</strong>.
+                      If you did not respond to the invitation, you can register here as a walk-in.
+                    </p>
+                    <button type="button" onClick={() => setWalkIn(true)} className="cta-btn w-full">Register as a walk-in</button>
+                    <button type="button" onClick={() => { setNotFound(''); setUseEmail(true); }} className="btn mt-3 w-full">Try another email</button>
+                  </>
+                ) : me && !useEmail ? (
                   <>
                     <h2 className="m-0 text-xl text-deep">Welcome, {firstName(me.name)}</h2>
                     <p className="mt-1 mb-6 text-muted">Confirm that you have arrived at the venue.</p>
@@ -136,6 +156,49 @@ function Card({ children }) {
   return <div className="animate-rise rounded-3xl bg-surface p-6 text-ink shadow-2xl shadow-black/30 sm:p-8">{children}</div>;
 }
 
+// Registration at the venue for guests who did not respond to the invitation. Submitting also checks them in.
+function WalkInForm({ email, maxGuests, busy, onSubmit, onBack }) {
+  function submit(e) {
+    e.preventDefault();
+    const f = e.currentTarget.elements; // form.elements: form.name would be the form's own name
+    onSubmit({ name: f.name.value, email: f.email.value, phone: f.phone.value, guests: Number(f.guests?.value || 0) });
+  }
+  return (
+    <form onSubmit={submit}>
+      <h2 className="m-0 text-xl text-deep">Walk-in registration</h2>
+      <p className="mt-1 mb-5 text-muted">Enter your details to register and check in.</p>
+      <div className="flex flex-col gap-4">
+        <div>
+          <label htmlFor="wi-name">Full name</label>
+          <input id="wi-name" name="name" required maxLength={120} autoComplete="name" />
+        </div>
+        <div>
+          <label htmlFor="wi-email">Email address</label>
+          <input id="wi-email" name="email" type="email" required maxLength={200} autoComplete="email" defaultValue={email} />
+        </div>
+        <div>
+          <label htmlFor="wi-phone">Mobile number</label>
+          <input id="wi-phone" name="phone" type="tel" required maxLength={40} autoComplete="tel" pattern={PHONE_PATTERN} title={PHONE_HINT} />
+        </div>
+        {maxGuests > 0 && (
+          <div>
+            <label htmlFor="wi-guests">Guests with you</label>
+            <select id="wi-guests" name="guests" defaultValue="0">
+              {Array.from({ length: maxGuests + 1 }, (_, n) => (
+                <option key={n} value={n}>{n === 0 ? 'None, just me' : n}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <button type="submit" disabled={busy} className="cta-btn mt-6 w-full">{busy ? 'Registering…' : 'Register and check in'}</button>
+      <button type="button" onClick={onBack} className="mt-4 cursor-pointer border-0 bg-transparent p-0 text-sm font-semibold text-accent underline">
+        Back
+      </button>
+    </form>
+  );
+}
+
 function Done({ result }) {
   const party = 1 + Number(result.guests || 0);
   return (
@@ -152,7 +215,7 @@ function Done({ result }) {
       <p className="mt-2 mb-0 text-muted">
         {result.already
           ? `Your arrival was recorded at ${fmtTime(result.checkedInAt)}. There is nothing else you need to do.`
-          : 'You are checked in. Enjoy the event.'}
+          : result.walkIn ? 'You are registered and checked in. Enjoy the event.' : 'You are checked in. Enjoy the event.'}
       </p>
       <dl className="mt-6 mb-0 grid grid-cols-2 gap-4 rounded-2xl bg-bg p-4 text-sm">
         <div><dt className="text-muted">Name</dt><dd className="m-0 font-semibold wrap-break-word">{result.name}</dd></div>

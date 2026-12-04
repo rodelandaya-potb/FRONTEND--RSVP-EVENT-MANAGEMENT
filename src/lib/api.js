@@ -29,7 +29,7 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
   }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) signedOut();
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status });
   return data;
 }
 
@@ -52,7 +52,7 @@ export async function downloadFile(path, filename, headers = {}) {
 // Pictures and videos uploaded to the backend are stored as "/uploads/…"; outside links stay as they are.
 export const mediaSrc = u => (u && u.startsWith('/uploads/') ? API_BASE + u : u || '');
 
-// MB, same as the backend. The background video plays for every guest, so it has its own smaller limit.
+// MB, same as the backend.
 export const UPLOAD_LIMITS = { image: 8, video: 50, background: 50 };
 
 // Uploads one file and reports progress (0–1). Resolves to the stored link.

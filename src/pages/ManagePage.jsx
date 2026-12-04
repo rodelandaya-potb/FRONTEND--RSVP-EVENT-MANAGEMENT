@@ -49,7 +49,7 @@ export default function ManagePage() {
     if (!data) return [];
     const needle = q.trim().toLowerCase();
     return data.rsvps.filter(r =>
-      (!filter || r.status === filter) &&
+      (!filter || (filter === 'walkin' ? r.walkIn : r.status === filter)) &&
       (!needle || [r.name, r.email, r.phone].some(v => (v || '').toLowerCase().includes(needle))));
   }, [data, q, filter]);
 
@@ -125,6 +125,7 @@ export default function ManagePage() {
         <Stat value={s.maybe} label={LABEL.maybe} />
         <Stat value={s.no} label={LABEL.no} />
         <Stat value={s.checked_in} label="Checked in" />
+        <Stat value={s.walk_ins ?? 0} label="Walk-ins" />
       </div>
 
       <div className="card">
@@ -142,6 +143,7 @@ export default function ManagePage() {
             <option value="yes">{LABEL.yes}</option>
             <option value="maybe">{LABEL.maybe}</option>
             <option value="no">{LABEL.no}</option>
+            <option value="walkin">Walk-ins ({data.rsvps.filter(r => r.walkIn).length})</option>
           </select>
         </div>
         <div className="overflow-x-auto">
@@ -165,6 +167,7 @@ export default function ManagePage() {
                   </td>
                   <td className={TD}>
                     <strong>{r.name}</strong>
+                    {r.walkIn && <span className="pill ml-2 bg-accent/12 text-accent">Walk-in</span>}
                     <div className="text-sm text-muted">{r.email}</div>
                     {r.phone && <div className="text-sm text-muted">{r.phone}</div>}
                   </td>
@@ -278,6 +281,10 @@ function VenueCheckIn({ id, ev }) {
             Print this QR code or show it on a screen at the entrance. Guests scan it with their phone camera,
             confirm their name or email, and appear as checked in on the guest list below. The code stays the same for this event.
           </p>
+          <p className="text-sm text-muted">
+            Walk-ins without a response can register with the same code. They are added as attending and checked in,
+            even when the event is full or responses are closed, and are marked "Walk-in" on the guest list.
+          </p>
           {ev.checkin && (
             <p className="text-sm">
               Guests can check in from <strong>{fmtWhen(ev.checkin.opensAt)}</strong> to <strong>{fmtWhen(ev.checkin.closesAt)}</strong>.
@@ -294,7 +301,7 @@ function VenueCheckIn({ id, ev }) {
         </div>
       </div>
 
-      {big && <QrScreen title={ev.title} qr={qr} caption="Scan with your phone camera to check in" onClose={() => setBig(false)} />}
+      {big && <QrScreen title={ev.title} qr={qr} caption="Scan with your phone camera to check in or register" onClose={() => setBig(false)} />}
     </div>
   );
 }
