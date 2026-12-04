@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* Theme colors as CSS variables, so dark mode just swaps the values */
+:root {
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --ink: #1f1b16;
+  --muted: #6b6259;
+  --line: #e7e0d6;
+  --accent: #c2410c;
+  --accent-ink: #ffffff;
+  --accent-soft: #fdeee4;
+  --yes: #15803d;   --yes-soft: #e7f6ec;
+  --maybe: #b45309; --maybe-soft: #fdf3e1;
+  --no: #b91c1c;    --no-soft: #fbe9e9;
+  --card-shadow: 0 1px 2px rgba(31, 27, 22, .06), 0 8px 24px rgba(31, 27, 22, .06);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17140f; --surface: #221e18; --ink: #f3eee7; --muted: #a89e92; --line: #3a332a;
+    --accent: #fb923c; --accent-ink: #1a1009; --accent-soft: #3a2414;
+    --yes: #4ade80; --yes-soft: #15301f; --maybe: #fbbf24; --maybe-soft: #36290f; --no: #f87171; --no-soft: #3a1818;
+    --card-shadow: none; color-scheme: dark;
+  }
+}
+
+/* Expose them as Tailwind colors: bg-bg, text-ink, border-line, bg-accent, text-yes, bg-no-soft … */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-yes: var(--yes);
+  --color-yes-soft: var(--yes-soft);
+  --color-maybe: var(--maybe);
+  --color-maybe-soft: var(--maybe-soft);
+  --color-no: var(--no);
+  --color-no-soft: var(--no-soft);
+  --shadow-card: var(--card-shadow);
+}
+
+@layer base {
+  body { @apply bg-bg text-ink text-base/relaxed; }
+  a { @apply text-accent; }
+  h1 { @apply mb-2 text-[clamp(1.7rem,4vw,2.4rem)] leading-tight font-bold tracking-tight; }
+  h2 { @apply mb-3.5 text-xl font-bold; }
+  label { @apply mb-1.5 block text-sm font-semibold; }
+  input:not([type=checkbox]):not([type=radio]), textarea, select {
+    @apply w-full rounded-[10px] border border-line bg-bg px-3 py-2.5;
+  }
+  input:focus, textarea:focus, select:focus { @apply border-transparent outline-2 outline-offset-1 outline-accent; }
+  textarea { @apply min-h-[90px] resize-y; }
+}
+
+/* Small set of repeated building blocks (also used by JS-generated markup) */
+@layer components {
+  .card { @apply rounded-[14px] border border-line bg-surface p-[22px] shadow-card; }
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line
+      bg-surface px-4 py-2.5 font-semibold text-ink no-underline hover:border-muted
+      disabled:cursor-not-allowed disabled:opacity-55;
+  }
+  .btn-primary { @apply border-accent bg-accent text-accent-ink hover:border-accent hover:brightness-105; }
+  .btn-danger { @apply text-no; }
+  .btn-sm { @apply px-2.5 py-1.5 text-sm; }
+  .opt { @apply font-normal text-muted; }
+  .alert { @apply rounded-[10px] px-3.5 py-3 font-medium; }
+  .alert-error { @apply bg-no-soft text-no; }
+  .alert-ok { @apply bg-yes-soft text-yes; }
+  .alert-info { @apply bg-accent-soft text-ink; }
+  .pill { @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-bold; }
+  .pill-yes { @apply bg-yes-soft text-yes; }
+  .pill-maybe { @apply bg-maybe-soft text-maybe; }
+  .pill-no { @apply bg-no-soft text-no; }
+}
