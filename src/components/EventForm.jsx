@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toLocalInput, fromLocalInput } from '../lib/api.js';
 import { Alert } from './ui.jsx';
-import MediaField from './MediaField.jsx';
+import MediaField, { ImageListField } from './MediaField.jsx';
 import { BRANDS, DEFAULT_BRAND, brandById } from '../lib/brands.js';
 import { useBrand } from '../lib/brand.jsx';
 
@@ -17,6 +17,7 @@ function readForm(form) {
     videoUrl: form.videoUrl.value.trim(),
     introVideoUrl: form.introVideoUrl.value.trim(),
     dressCode: form.dressCode.value,
+    dressCodeImages: JSON.parse(form.dressCodeImages.value || '[]'),
     program: readRows(form, 'program', ['time', 'title', 'detail']).filter(r => r.title.trim()),
     faq: readRows(form, 'faq', ['q', 'a']).filter(r => r.q.trim()),
     title: form.title.value,
@@ -260,6 +261,12 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
           <div className="sm:col-span-2">
             <label htmlFor="f-dress">Dress code <Opt /></label>
             <input id="f-dress" name="dressCode" maxLength={300} placeholder="e.g. Business casual" defaultValue={initial.dressCode || ''} className="sm:max-w-[calc(50%-.5rem)]" />
+          </div>
+          <div className="sm:col-span-2">
+            <ImageListField
+              name="dressCodeImages" label="Dress code samples" initial={initial.dressCodeImages} max={6} onChange={rowsChanged}
+              hint="Pictures of outfits that match the dress code, shown to guests on the invitation."
+            />
           </div>
         </Section>
 

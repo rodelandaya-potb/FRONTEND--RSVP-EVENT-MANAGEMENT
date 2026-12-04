@@ -53,7 +53,7 @@ export async function downloadFile(path, filename, headers = {}) {
 export const mediaSrc = u => (u && u.startsWith('/uploads/') ? API_BASE + u : u || '');
 
 // MB, same as the backend. The background video plays for every guest, so it has its own smaller limit.
-export const UPLOAD_LIMITS = { image: 8, video: 300, background: 50 };
+export const UPLOAD_LIMITS = { image: 8, video: 50, background: 50 };
 
 // Uploads one file and reports progress (0–1). Resolves to the stored link.
 // `purpose` "background" tells the backend to apply the background video limit.

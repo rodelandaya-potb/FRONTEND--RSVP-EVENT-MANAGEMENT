@@ -87,6 +87,7 @@ export default function GuestPreview({ ev }) {
         {[
           ['Video', ev.introVideoUrl],
           ['Program', ev.program?.length],
+          ['Dress code', ev.dressCodeImages?.length],
           ['Venue map', ev.location || ev.mapUrl],
           ['Questions', ev.faq?.length],
         ].map(([label, on]) => (
