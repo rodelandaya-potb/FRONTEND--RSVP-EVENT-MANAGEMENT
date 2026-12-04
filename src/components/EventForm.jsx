@@ -18,7 +18,6 @@ function readForm(form) {
     dressCode: form.dressCode.value,
     program: readRows(form, 'program', ['time', 'title', 'detail']).filter(r => r.title.trim()),
     faq: readRows(form, 'faq', ['q', 'a']).filter(r => r.q.trim()),
-    mealOptions: [], // meal choices are no longer offered
     title: form.title.value,
     startsAt: fromLocalInput(form.startsAt.value),
     endsAt: fromLocalInput(form.endsAt.value),
