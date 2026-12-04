@@ -15,6 +15,7 @@ function readForm(form) {
     brandId: form.brandId.value,
     bannerUrl: form.bannerUrl.value.trim(),
     videoUrl: form.videoUrl.value.trim(),
+    introVideoUrl: form.introVideoUrl.value.trim(),
     dressCode: form.dressCode.value,
     program: readRows(form, 'program', ['time', 'title', 'detail']).filter(r => r.title.trim()),
     faq: readRows(form, 'faq', ['q', 'a']).filter(r => r.q.trim()),
@@ -22,6 +23,7 @@ function readForm(form) {
     startsAt: fromLocalInput(form.startsAt.value),
     endsAt: fromLocalInput(form.endsAt.value),
     location: form.location.value,
+    mapUrl: form.mapUrl.value.trim(),
     hostName: form.hostName.value,
     deadline: fromLocalInput(form.deadline.value),
     capacity: form.capacity.value === '' ? null : Number(form.capacity.value),
@@ -185,9 +187,18 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
             hint="Shown beside the event name. A wide photo works best."
           />
           <MediaField
-            kind="video" name="videoUrl" label="Background video" initial={initial.videoUrl || ''} onChange={rowsChanged}
-            hint="Plays silently behind the event name. Choose footage without text."
+            kind="video" name="videoUrl" label="Background video" initial={initial.videoUrl || ''} onChange={rowsChanged} purpose="background"
+            hint="Plays silently behind the event name for every guest, so keep it short and small. Choose footage without text."
           />
+        </Section>
+
+        <Section title="Introduction video" hint="A video with sound that guests can play on the invitation.">
+          <div className="sm:col-span-2">
+            <MediaField
+              kind="video" name="introVideoUrl" label="Introduction video" initial={initial.introVideoUrl || ''} onChange={rowsChanged}
+              hint="For example a welcome message from the host or highlights of the event. If you leave this empty, the invitation has no video section."
+            />
+          </div>
         </Section>
 
         <Section title="When" hint="Times follow your device's time zone.">
@@ -209,8 +220,22 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
         <Section title="Where">
           <div className="sm:col-span-2">
             <label htmlFor="f-loc">Venue and address</label>
-            <input id="f-loc" name="location" maxLength={300} placeholder="e.g. Office address, or a Zoom / Google Meet link" defaultValue={initial.location || ''} />
-            <p className="hint">Guests will see a "View map" button for this address.</p>
+            <input id="f-loc" name="location" maxLength={300} placeholder="e.g. Office address, or a Zoom / Google Meet link" defaultValue={initial.location || ''} aria-describedby="f-loc-hint" />
+            <p className="hint" id="f-loc-hint">
+              Enter the venue name and full address, for example "Marriott Grand Ballroom, Pasay City", so it is found on Google Maps.
+              Guests see a map, and the address opens directions. For an online event, paste the meeting link.
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="f-map">Google Maps link <Opt /></label>
+            <input
+              id="f-map" name="mapUrl" type="url" inputMode="url" maxLength={1000} placeholder="https://maps.app.goo.gl/…"
+              defaultValue={initial.mapUrl || ''} aria-describedby="f-map-hint"
+            />
+            <p className="hint" id="f-map-hint">
+              For the exact spot: open Google Maps, find the venue, tap Share, then Copy link, and paste it here.
+              The address and the Get directions button will open this link.
+            </p>
           </div>
         </Section>
 

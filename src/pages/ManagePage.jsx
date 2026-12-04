@@ -110,6 +110,7 @@ export default function ManagePage() {
           <a className="btn btn-sm" href={guestUrl} target="_blank" rel="noopener">Preview guest page</a>
           <a className="btn btn-sm" href={`sms:?&body=${encodeURIComponent(shareMsg)}`}>Send by SMS</a>
         </div>
+        <InviteQr id={id} ev={ev} url={guestUrl} />
         <details className="mt-3.5">
           <summary className="cursor-pointer text-sm text-muted">Organizer link (keep private)</summary>
           <div className="mt-2"><CopyField value={adminUrl} label="Organizer link" /></div>
@@ -198,13 +199,9 @@ export default function ManagePage() {
 const fmtClock = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const fmtWhen = iso => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-// One fixed QR code per event. Print it or show it on a screen at the venue entrance;
-// guests scan it with their phone camera to confirm they arrived.
-function VenueCheckIn({ id, ev }) {
+// QR code image (PNG data URL) for a link
+function useQr(url) {
   const [qr, setQr] = useState('');
-  const [big, setBig] = useState(false);
-  const url = `${window.location.origin}/event/${id}/checkin?c=${encodeURIComponent(ev.checkinCode || '')}`;
-
   useEffect(() => {
     let cancelled = false;
     QRCode.toDataURL(url, { width: 640, margin: 2, errorCorrectionLevel: 'M' })
@@ -212,13 +209,60 @@ function VenueCheckIn({ id, ev }) {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [url]);
+  return qr;
+}
 
+// Full-screen QR code with the event name, for a projector or a screen at the venue. Esc closes it.
+function QrScreen({ title, qr, caption, onClose }) {
   useEffect(() => {
-    if (!big) return undefined;
-    const onKey = e => { if (e.key === 'Escape') setBig(false); };
+    const onKey = e => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [big]);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={caption}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-deep p-6 text-center text-white">
+      <h2 className="m-0 max-w-2xl text-3xl text-balance text-white sm:text-4xl">{title}</h2>
+      <div className="w-full max-w-[min(70vh,32rem)] rounded-3xl bg-white p-4 shadow-2xl">
+        <img src={qr} alt={caption} className="block w-full" />
+      </div>
+      <p className="m-0 text-xl font-semibold text-sun">{caption}</p>
+      <button className="btn" type="button" onClick={onClose}>Close</button>
+    </div>
+  );
+}
+
+// QR code of the guest link, for posters, printed invitations and slides.
+// Scanning it opens the invitation page, the same as the link.
+function InviteQr({ id, ev, url }) {
+  const qr = useQr(url);
+  const [big, setBig] = useState(false);
+  return (
+    <div className="mt-5 flex flex-col gap-4 border-t border-line pt-5 sm:flex-row sm:items-center">
+      <div className="size-32 flex-none overflow-hidden rounded-xl border border-line bg-white p-1">
+        {qr && <img src={qr} alt="Invitation QR code" className="size-full" />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="mt-0 mb-1 font-semibold">Invitation QR code</p>
+        <p className="mt-0 text-sm text-muted">
+          Guests scan this code with their phone camera to open the invitation. Add it to posters, printed invitations, or presentation slides.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          <button className="btn btn-sm" type="button" onClick={() => setBig(true)} disabled={!qr}>Show on screen</button>
+          <a className="btn btn-sm" href={qr || undefined} download={`invite-qr-${id}.png`}>Download QR (PNG)</a>
+        </div>
+      </div>
+      {big && <QrScreen title={ev.title} qr={qr} caption="Scan with your phone camera to open the invitation" onClose={() => setBig(false)} />}
+    </div>
+  );
+}
+
+// One fixed QR code per event. Print it or show it on a screen at the venue entrance;
+// guests scan it with their phone camera to confirm they arrived.
+function VenueCheckIn({ id, ev }) {
+  const [big, setBig] = useState(false);
+  const url = `${window.location.origin}/event/${id}/checkin?c=${encodeURIComponent(ev.checkinCode || '')}`;
+  const qr = useQr(url);
 
   if (!ev.checkinCode) return null;
 
@@ -250,17 +294,7 @@ function VenueCheckIn({ id, ev }) {
         </div>
       </div>
 
-      {big && (
-        <div role="dialog" aria-modal="true" aria-label="Check-in QR code"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-deep p-6 text-center text-white">
-          <h2 className="m-0 max-w-2xl text-3xl text-balance text-white sm:text-4xl">{ev.title}</h2>
-          <div className="w-full max-w-[min(70vh,32rem)] rounded-3xl bg-white p-4 shadow-2xl">
-            <img src={qr} alt="Check-in QR code" className="block w-full" />
-          </div>
-          <p className="m-0 text-xl font-semibold text-sun">Scan with your phone camera to check in</p>
-          <button className="btn" type="button" onClick={() => setBig(false)}>Close</button>
-        </div>
-      )}
+      {big && <QrScreen title={ev.title} qr={qr} caption="Scan with your phone camera to check in" onClose={() => setBig(false)} />}
     </div>
   );
 }

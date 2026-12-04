@@ -23,6 +23,11 @@ const fmtDay = iso => new Date(iso).toLocaleDateString(undefined, { weekday: 'lo
 const fmtTime = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const fmtShort = iso => new Date(iso).toLocaleString(undefined, { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const isLink = s => /^https?:\/\//i.test(s || '');
+// Where the venue opens: the meeting link for an online event, the organizer's Google Maps link,
+// or else a Google Maps search for the address
+const venueHref = (location, mapUrl) => (isLink(location) ? location
+  : mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`);
+const EXTERNAL = { target: '_blank', rel: 'noopener noreferrer' };
 const firstName = s => (s || '').trim().split(/\s+/)[0].slice(0, 40);
 
 export default function EventPage() {
@@ -137,8 +142,9 @@ export default function EventPage() {
   const online = isLink(ev.location);
   const links = [
     ['details', 'Details'],
+    ev.introVideoUrl && ['video', 'Video'],
     hasProgram && ['program', 'Program'],
-    ev.location && ['venue', online ? 'Join' : 'Venue'],
+    (ev.location || ev.mapUrl) && ['venue', online ? 'Join' : 'Venue'],
     ['rsvp', 'RSVP'],
     hasFaq && ['faq', 'Questions'],
   ].filter(Boolean);
@@ -151,8 +157,9 @@ export default function EventPage() {
         <Hero ev={ev} name={name} responded={!!(done && mine)} />
         <Details ev={ev} online={online} />
         {ev.description && <About text={ev.description} host={ev.hostName} />}
+        {ev.introVideoUrl && <IntroVideo src={mediaSrc(ev.introVideoUrl)} poster={mediaSrc(ev.bannerUrl)} host={ev.hostName} />}
         {hasProgram && <Program items={ev.program} />}
-        {ev.location && <Venue location={ev.location} online={online} />}
+        {(ev.location || ev.mapUrl) && <Venue location={ev.location} mapUrl={ev.mapUrl} online={online} />}
 
         <Wave />
         <section id="rsvp" className="bg-deep px-5 pt-10 pb-16 text-white sm:px-8 sm:pt-14 sm:pb-24">
@@ -495,7 +502,11 @@ function Details({ ev, online }) {
   const items = [
     ['date', 'Date', sameDay ? fmtDay(ev.startsAt) : `${fmtDay(ev.startsAt)} to ${fmtDay(ev.endsAt)}`],
     ['time', 'Time', time],
-    ['venue', 'Venue', ev.location ? (online ? 'Online' : ev.location) : 'To be announced'],
+    ['venue', 'Venue', ev.location || ev.mapUrl ? (
+      <a href={venueHref(ev.location, ev.mapUrl)} {...EXTERNAL} className="text-ink underline decoration-lagoon/40 decoration-2 underline-offset-4 transition-colors hover:text-accent hover:decoration-accent">
+        {online ? 'Join online' : ev.location || 'View on Google Maps'}
+      </a>
+    ) : 'To be announced'],
   ];
   if (ev.dressCode) items.push(['dress', 'Dress code', ev.dressCode]);
 
@@ -546,6 +557,35 @@ function About({ text, host }) {
   );
 }
 
+// The organizer's introduction video, with sound and the browser's own controls. Only shown when one was uploaded.
+// It never plays by itself; the large button starts it, and the cover picture shows until then.
+function IntroVideo({ src, poster, host }) {
+  const ref = useRef(null);
+  const [started, setStarted] = useState(false);
+  const play = () => { setStarted(true); ref.current?.play().catch(() => {}); };
+  return (
+    <Split id="video" title="Introduction" intro={host ? `A message from ${host}.` : 'Watch before the event.'}>
+      <Reveal className="relative overflow-hidden rounded-3xl bg-deep shadow-card">
+        <video
+          ref={ref} src={src} poster={poster || undefined} playsInline preload="metadata"
+          controls={started} onPlay={() => setStarted(true)}
+          className="block aspect-video w-full bg-black object-contain"
+        />
+        {!started && (
+          <button
+            type="button" onClick={play} aria-label="Play the introduction video"
+            className="group absolute inset-0 grid cursor-pointer place-items-center border-0 bg-deep/35 transition-colors hover:bg-deep/20"
+          >
+            <span className="grid size-20 place-items-center rounded-full bg-sun text-cta-ink shadow-2xl shadow-black/30 transition group-hover:scale-110 sm:size-24">
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="ml-1 size-8 fill-current sm:size-10"><path d="M8 5.5v13l10.5-6.5z" /></svg>
+            </span>
+          </button>
+        )}
+      </Reveal>
+    </Split>
+  );
+}
+
 // The day's schedule as an itinerary: each stop joined by a dashed route, like the flight path in the hero
 function Program({ items }) {
   return (
@@ -572,22 +612,33 @@ function Program({ items }) {
 }
 
 // A large map with the address card laid over it
-function Venue({ location, online }) {
-  const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+function Venue({ location, mapUrl, online }) {
+  const href = venueHref(location, mapUrl);
+  // The embedded map uses the pin's coordinates when the Google Maps link has them, else the address.
+  // A short share link (maps.app.goo.gl) carries no coordinates, so without an address there is no map, only the card.
+  const pin = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(mapUrl || '') || /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(mapUrl || '');
+  const mapQuery = pin ? `${pin[1]},${pin[2]}` : location;
+  const withMap = !online && !!mapQuery;
   const card = (
-    <div className={`rounded-2xl bg-surface p-6 sm:p-7 ${online ? 'shadow-card' : 'm-3 shadow-xl sm:absolute sm:bottom-6 sm:left-6 sm:m-0 sm:max-w-sm'}`}>
+    <div className={`rounded-2xl bg-surface p-6 sm:p-7 ${withMap ? 'm-3 shadow-xl sm:absolute sm:bottom-6 sm:left-6 sm:m-0 sm:max-w-sm' : 'shadow-card'}`}>
       <div className="flex items-start gap-4">
         <span aria-hidden="true" className="grid size-11 flex-none place-items-center rounded-full bg-sun text-cta-ink">
           <svg viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2"><path d={STRIP_ICONS.venue} strokeLinecap="round" strokeLinejoin="round" /></svg>
         </span>
         <div className="min-w-0">
           <h2 className="m-0 text-2xl font-display font-bold tracking-tight text-deep">{online ? 'Joining online' : 'Venue'}</h2>
-          <p className="mt-1 mb-0 font-semibold wrap-break-word">{online ? 'This event is held online.' : location}</p>
+          <p className="mt-1 mb-0 font-semibold wrap-break-word">
+            {online ? 'This event is held online.' : (
+              <a href={href} {...EXTERNAL} className="text-ink underline decoration-lagoon/40 decoration-2 underline-offset-4 transition-colors hover:text-accent hover:decoration-accent">
+                {location || 'View on Google Maps'}
+              </a>
+            )}
+          </p>
         </div>
       </div>
       <a
         className="mt-5 inline-flex items-center rounded-full bg-accent px-6 py-3 font-bold text-white no-underline transition hover:-translate-y-0.5 hover:bg-deep"
-        href={online ? location : mapLink} target="_blank" rel="noopener noreferrer"
+        href={href} {...EXTERNAL}
       >
         {online ? 'Open meeting link' : 'Get directions'}
       </a>
@@ -596,11 +647,11 @@ function Venue({ location, online }) {
   return (
     <section id="venue" className="px-5 pt-20 pb-14 sm:px-8 sm:pt-28 sm:pb-20">
       <Reveal className="mx-auto max-w-6xl">
-        {online ? <div className="max-w-xl">{card}</div> : (
+        {!withMap ? <div className="max-w-xl">{card}</div> : (
           <div className="relative overflow-hidden rounded-3xl bg-surface shadow-card">
             <iframe
-              title={`Map of ${location}`}
-              src={`https://www.google.com/maps?q=${encodeURIComponent(location)}&output=embed`}
+              title={`Map of ${location || 'the venue'}`}
+              src={`https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`}
               loading="lazy" referrerPolicy="no-referrer-when-downgrade"
               className="block h-80 w-full border-0 bg-line sm:h-120"
             />

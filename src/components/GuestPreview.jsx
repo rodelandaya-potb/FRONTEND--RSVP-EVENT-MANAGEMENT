@@ -85,8 +85,9 @@ export default function GuestPreview({ ev }) {
       {/* What follows on the page */}
       <div className="flex flex-wrap gap-1.5 px-4 pt-4">
         {[
+          ['Video', ev.introVideoUrl],
           ['Program', ev.program?.length],
-          ['Venue map', ev.location],
+          ['Venue map', ev.location || ev.mapUrl],
           ['Questions', ev.faq?.length],
         ].map(([label, on]) => (
           <span key={label} className={`rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold ${on ? 'text-accent' : 'text-muted opacity-60'}`}>

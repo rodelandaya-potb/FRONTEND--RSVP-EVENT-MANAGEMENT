@@ -52,13 +52,15 @@ export async function downloadFile(path, filename, headers = {}) {
 // Pictures and videos uploaded to the backend are stored as "/uploads/…"; outside links stay as they are.
 export const mediaSrc = u => (u && u.startsWith('/uploads/') ? API_BASE + u : u || '');
 
-export const UPLOAD_LIMITS = { image: 8, video: 50 }; // MB, same as the backend
+// MB, same as the backend. The background video plays for every guest, so it has its own smaller limit.
+export const UPLOAD_LIMITS = { image: 8, video: 300, background: 50 };
 
-// Uploads one file and reports progress (0–1). Resolves to the stored path, e.g. "/uploads/abc.jpg".
-export function uploadFile(file, onProgress) {
+// Uploads one file and reports progress (0–1). Resolves to the stored link.
+// `purpose` "background" tells the backend to apply the background video limit.
+export function uploadFile(file, onProgress, purpose) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', apiUrl('/api/uploads'));
+    xhr.open('POST', apiUrl(`/api/uploads${purpose ? `?for=${encodeURIComponent(purpose)}` : ''}`));
     xhr.setRequestHeader('Content-Type', file.type);
     if (getToken()) xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
     xhr.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);

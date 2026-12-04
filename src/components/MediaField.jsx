@@ -8,8 +8,10 @@ const KINDS = {
 
 // Upload one picture or video. The stored path sits in a hidden input called `name`,
 // so the surrounding uncontrolled form reads it like any other field.
-export default function MediaField({ kind, name, label, hint, initial = '', onChange }) {
+// `purpose` "background" uses the smaller background video limit.
+export default function MediaField({ kind, name, label, hint, initial = '', onChange, purpose }) {
   const k = KINDS[kind];
+  const maxMb = UPLOAD_LIMITS[purpose] ?? UPLOAD_LIMITS[kind];
   const inputId = useId();
   const fileRef = useRef(null);
   const [value, setValue] = useState(initial);
@@ -28,10 +30,10 @@ export default function MediaField({ kind, name, label, hint, initial = '', onCh
     if (!file) return;
     setError('');
     if (!k.accept.split(',').includes(file.type)) return setError(`Please choose a ${k.formats} file.`);
-    if (file.size > UPLOAD_LIMITS[kind] * 1024 * 1024) return setError(`The file is too large. The limit is ${UPLOAD_LIMITS[kind]} MB.`);
+    if (file.size > maxMb * 1024 * 1024) return setError(`The file is too large. The limit is ${maxMb} MB.`);
     setProgress(0);
     try {
-      setValue(await uploadFile(file, setProgress));
+      setValue(await uploadFile(file, setProgress, purpose));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -71,7 +73,7 @@ export default function MediaField({ kind, name, label, hint, initial = '', onCh
           ) : (
             <>
               <span className="font-semibold text-accent">Upload a {k.noun}</span>
-              <span className="text-xs text-muted">{k.formats}, up to {UPLOAD_LIMITS[kind]} MB</span>
+              <span className="text-xs text-muted">{k.formats}, up to {maxMb} MB</span>
             </>
           )}
         </button>
