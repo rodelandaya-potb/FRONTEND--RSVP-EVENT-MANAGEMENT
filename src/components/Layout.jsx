@@ -12,9 +12,9 @@ export default function Layout() {
   return (
     <div className="mx-auto max-w-220 px-4 pt-6 pb-16 sm:px-6">
       <header className="mb-8 flex items-center justify-between gap-3">
-        <Link className="text-ink no-underline" to="/"><Brand sub="Events" /></Link>
-        <div className="flex items-center gap-3">
-          {onManage && <Link className="btn btn-sm" to="/">All events</Link>}
+        <Link className="min-w-0 text-ink no-underline" to="/"><Brand size="size-12 sm:size-14" sub="Events" /></Link>
+        <div className="flex flex-none items-center gap-3">
+          {onManage && <Link className="btn btn-sm whitespace-nowrap" to="/">All events</Link>}
           <AccountMenu />
         </div>
       </header>

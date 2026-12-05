@@ -119,7 +119,8 @@ export default function ManagePage() {
 
       <VenueCheckIn id={id} ev={ev} />
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-3">
+      {/* 2 per row on phones, 3 on tablets, all 6 in one row on wider screens */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Stat value={s.headcount + (ev.capacity ? ` / ${ev.capacity}` : '')} label="Expected attendees" />
         <Stat value={s.yes} label={LABEL.yes} />
         <Stat value={s.maybe} label={LABEL.maybe} />
@@ -146,7 +147,36 @@ export default function ManagePage() {
             <option value="walkin">Walk-ins ({data.rsvps.filter(r => r.walkIn).length})</option>
           </select>
         </div>
-        <div className="overflow-x-auto">
+        {/* Phones: one card per guest, so every detail and button shows without scrolling sideways */}
+        <ul className="m-0 grid list-none gap-3 p-0 md:hidden">
+          {rows.map(r => (
+            <li key={r.id} className="rounded-2xl border border-line p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <strong className="wrap-break-word">{r.name}</strong>
+                  {r.walkIn && <span className="pill ml-2 bg-accent/12 text-accent">Walk-in</span>}
+                  <div className="text-sm break-all text-muted">{r.email}</div>
+                  {r.phone && <div className="text-sm text-muted">{r.phone}</div>}
+                </div>
+                <span className={`pill pill-${r.status} flex-none`}>{LABEL[r.status]}</span>
+              </div>
+              <p className="mt-2 mb-0 text-sm text-muted">
+                Party size: {r.status === 'yes' ? (r.guests ? `1 + ${r.guests}` : '1') : '—'}
+              </p>
+              {r.note && <p className="mt-1 mb-0 text-sm whitespace-pre-wrap text-muted">{r.note}</p>}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                {r.status === 'yes' ? (
+                  <label className="m-0 flex items-center gap-2 text-sm font-medium">
+                    <input type="checkbox" className="size-5 accent-accent" checked={!!r.checkedIn} onChange={e => setCheckedIn(r, e.target.checked)} />
+                    {r.checkedIn ? `Checked in${r.checkedInAt ? ` at ${fmtClock(r.checkedInAt)}` : ''}` : 'Check in'}
+                  </label>
+                ) : <span />}
+                <button className="btn btn-sm btn-danger" type="button" onClick={() => removeGuest(r)}>Remove</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full border-collapse text-[.92rem]">
             <thead>
               <tr className="text-left text-xs tracking-wide text-muted uppercase [&>th]:border-b [&>th]:border-line [&>th]:px-2 [&>th]:py-2.5">

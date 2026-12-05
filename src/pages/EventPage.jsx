@@ -177,11 +177,12 @@ export default function EventPage() {
             </SectionHead>
 
             {/* The response card is a boarding pass: a stub that fills in as the guest types, and the form */}
-            <Reveal className="grid overflow-hidden rounded-3xl shadow-2xl shadow-black/40 md:grid-cols-[17rem_1fr]">
+            {/* Pass beside the form on large screens; above it on phones and tablets */}
+            <Reveal className="grid overflow-hidden rounded-3xl shadow-2xl shadow-black/40 lg:grid-cols-[17rem_1fr]">
               <PassStub ev={ev} form={form} done={done && mine ? doneStatus : ''} online={online} />
-              <div className="relative border-t-2 border-dashed border-line bg-surface text-ink md:border-t-0 md:border-l-2">
+              <div className="relative border-t-2 border-dashed border-line bg-surface text-ink lg:border-t-0 lg:border-l-2">
                 <span aria-hidden="true" className="absolute -top-4 -left-4 size-8 rounded-full bg-deep" />
-                <span aria-hidden="true" className="absolute -top-4 -right-4 size-8 rounded-full bg-deep md:top-auto md:right-auto md:-bottom-4 md:-left-4" />
+                <span aria-hidden="true" className="absolute -top-4 -right-4 size-8 rounded-full bg-deep lg:top-auto lg:right-auto lg:-bottom-4 lg:-left-4" />
                 {done && mine && (
                   <Success
                     message={done} status={doneStatus} form={form} editUrl={siteUrl(guestPath(id), `r=${mine.id}&t=${mine.token}`)}
@@ -541,12 +542,13 @@ function Details({ ev, online }) {
   );
 }
 
-// Title on the left, content on the right: the layout shared by About, Program and Questions
+// Title on the left, content on the right on large screens (title above the content on phones and tablets):
+// the layout shared by About, Program and Questions
 function Split({ id, title, intro, className = '', children }) {
   return (
     <section id={id} className={`px-5 pt-20 sm:px-8 sm:pt-28 ${className}`}>
-      <div className="mx-auto grid max-w-6xl gap-8 md:grid-cols-[17rem_1fr] md:gap-16">
-        <Reveal className="md:sticky md:top-24 md:self-start">
+      <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[17rem_1fr] lg:gap-16">
+        <Reveal className="lg:sticky lg:top-24 lg:self-start">
           <h2 className="m-0 text-3xl font-display font-bold tracking-tight text-deep sm:text-4xl">{title}</h2>
           {intro && <div className="mt-3 text-lg text-muted">{intro}</div>}
         </Reveal>

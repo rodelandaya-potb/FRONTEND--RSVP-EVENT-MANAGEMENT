@@ -44,11 +44,13 @@ export default function Home() {
         <HeroArt />
 
         <nav aria-label="Main" className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
-          <Brand size="size-20" light sub="Events" />
-          <div className="flex items-center gap-3 sm:gap-5">
+          {/* Below large screens the brand picker already shows the company name, so only the logo shows here */}
+          <Brand size="size-14 sm:size-20" light sub="Events" textClass="hidden lg:block" />
+          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
             <BrandPicker brand={brand} onChange={chooseBrand} />
-            {mine.length > 0 && <a href="#mine" className="hidden text-sm font-medium text-white/80 no-underline hover:text-white sm:inline">Events</a>}
-            <a href="#create" className="rounded-full bg-sun px-4 py-2 text-sm font-bold text-cta-ink no-underline transition hover:-translate-y-0.5 hover:brightness-105">
+            {mine.length > 0 && <a href="#mine" className="hidden text-sm font-medium whitespace-nowrap text-white/80 no-underline hover:text-white md:inline">Events</a>}
+            {/* Phones use the large button in the hero instead */}
+            <a href="#create" className="hidden flex-none rounded-full bg-sun px-4 py-2 text-sm font-bold whitespace-nowrap text-cta-ink no-underline transition hover:-translate-y-0.5 hover:brightness-105 sm:inline-block">
               Create an event
             </a>
             <AccountMenu light />
@@ -122,12 +124,12 @@ export default function Home() {
 function BrandPicker({ brand, onChange }) {
   if (BRANDS.length < 2) return null;
   return (
-    <label className="m-0 flex items-center gap-2 text-sm font-medium text-white/80">
-      <span className="sr-only sm:not-sr-only">Brand</span>
+    <label className="m-0 flex min-w-0 items-center gap-2 text-sm font-medium text-white/80">
+      <span className="sr-only lg:not-sr-only">Brand</span>
       <select
         value={brand.id}
         onChange={e => onChange(e.target.value)}
-        className="w-auto max-w-60 rounded-full border-white/25 bg-white/10 py-1.5 pr-8 pl-3 text-sm font-semibold text-white [&>option]:text-ink"
+        className="w-auto max-w-full min-w-0 truncate sm:max-w-60 rounded-full border-white/25 bg-white/10 py-1.5 pr-8 pl-3 text-sm font-semibold text-white [&>option]:text-ink"
       >
         {BRANDS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
       </select>
@@ -182,7 +184,7 @@ function MyEvents({ events }) {
   return (
     <section id="mine" aria-labelledby="mine-title" className="scroll-mt-6">
       <h2 id="mine-title" className="mb-4 text-xl font-display font-bold">Events</h2>
-      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {events.map(e => {
           const d = e.startsAt ? new Date(e.startsAt) : null;
           const days = d ? Math.ceil((d - now) / 86400000) : null;
