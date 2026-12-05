@@ -5,10 +5,14 @@ import EventPage from './pages/EventPage.jsx';
 import ManagePage from './pages/ManagePage.jsx';
 import CheckInPage from './pages/CheckInPage.jsx';
 import RequireStaff from './components/RequireStaff.jsx';
+import SetPasswordPage, { useEmailLinkRedirect } from './pages/SetPasswordPage.jsx';
 
 export default function App() {
+  useEmailLinkRedirect();
   return (
     <Routes>
+      {/* Opened from the staff invitation or password reset email */}
+      <Route path="set-password" element={<SetPasswordPage />} />
       {/* The guest invitation is a full-width landing page with its own navigation */}
       <Route path="event/:id" element={<EventPage />} />
       {/* Opened by scanning the QR code at the venue */}

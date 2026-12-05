@@ -61,12 +61,17 @@ export function AuthProvider({ children }) {
     keep(await api('/api/auth/login', { method: 'POST', body: { email, password } }));
   }, [keep]);
 
+  // linkToken comes from the invitation or password reset email; the new password also signs the person in
+  const setPassword = useCallback(async (linkToken, password) => {
+    keep(await api('/api/auth/set-password', { method: 'POST', body: { password }, headers: { Authorization: `Bearer ${linkToken}` } }));
+  }, [keep]);
+
   const logout = useCallback(async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* signed out on this device anyway */ }
     signOutLocally();
   }, [signOutLocally]);
 
-  const value = useMemo(() => ({ ...state, login, logout }), [state, login, logout]);
+  const value = useMemo(() => ({ ...state, login, logout, setPassword }), [state, login, logout, setPassword]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
