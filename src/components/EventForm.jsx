@@ -31,7 +31,8 @@ function readForm(form) {
     hostName: form.hostName.value,
     deadline: fromLocalInput(form.deadline.value),
     capacity: form.capacity.value === '' ? null : Number(form.capacity.value),
-    maxPlusOnes: form.maxPlusOnes.value === '' ? 0 : Number(form.maxPlusOnes.value),
+    // Switched off means each invitation admits one person only
+    maxPlusOnes: !form.allowGuests.checked || form.maxPlusOnes.value === '' ? 0 : Number(form.maxPlusOnes.value),
     description: form.description.value,
   };
 }
@@ -97,6 +98,14 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
   const formRef = useRef(null);
   const rowsChanged = () => formRef.current && onValuesChange?.(readForm(formRef.current));
 
+  // Additional guests switch: starts off for events saved with 0 additional guests
+  const [allowGuests, setAllowGuests] = useState((initial.maxPlusOnes ?? 2) > 0);
+  const firstGuests = useRef(true);
+  useEffect(() => {
+    if (firstGuests.current) { firstGuests.current = false; return; }
+    rowsChanged();
+  }, [allowGuests]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Company brand: follows the page's brand switcher when one is given (home page)
   const [selBrand, setSelBrand] = useState(brandId ?? (initial.brandId || DEFAULT_BRAND.id));
   useEffect(() => { if (brandId) setSelBrand(brandId); }, [brandId]);
@@ -131,7 +140,8 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
   function handleInput(e) {
     // The brand picker is a controlled select: re-rendering on its "input" event would put the old
     // value back before its "change" event is read. It reports through onChange and the effect above.
-    if (e.target.name === 'brandId') return;
+    // The additional guests switch works the same way and reports through the effect above.
+    if (e.target.name === 'brandId' || e.target.name === 'allowGuests') return;
     setMinEnd(e.currentTarget.startsAt.value);
     onValuesChange?.(readForm(e.currentTarget));
   }
@@ -250,9 +260,27 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
             <p className="hint" id="f-cap-hint">Includes invitees and their additional guests. Leave blank for no limit.</p>
           </div>
           <div>
-            <label htmlFor="f-plus">Additional guests per invitee</label>
-            <input id="f-plus" name="maxPlusOnes" type="number" min="0" max="20" inputMode="numeric" aria-describedby="f-plus-hint" defaultValue={initial.maxPlusOnes ?? 2} />
-            <p className="hint" id="f-plus-hint">Enter 0 if each invitation admits one person only.</p>
+            <label className="flex cursor-pointer items-center justify-between gap-3">
+              <span>Allow additional guests</span>
+              <input
+                name="allowGuests" type="checkbox" role="switch" className="peer sr-only"
+                checked={allowGuests} onChange={e => setAllowGuests(e.target.checked)}
+              />
+              <span
+                aria-hidden="true"
+                className="relative h-6 w-11 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
+              />
+            </label>
+            {/* Kept in the form while switched off (disabled), so the number comes back when switched on again */}
+            <div hidden={!allowGuests} className="mt-2">
+              <label htmlFor="f-plus" className="text-sm! font-normal! text-muted">Additional guests per invitee</label>
+              <input
+                id="f-plus" name="maxPlusOnes" type="number" min="0" max="20" inputMode="numeric" aria-describedby="f-plus-hint"
+                disabled={!allowGuests} defaultValue={initial.maxPlusOnes > 0 ? initial.maxPlusOnes : 2}
+              />
+              <p className="hint" id="f-plus-hint">Each invitee may bring up to this many guests.</p>
+            </div>
+            {!allowGuests && <p className="hint">Each invitation admits one person only.</p>}
           </div>
         </Section>
 
