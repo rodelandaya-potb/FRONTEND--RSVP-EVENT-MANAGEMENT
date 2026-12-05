@@ -53,13 +53,6 @@ export default function ManagePage() {
       (!needle || [r.name, r.email, r.phone].some(v => (v || '').toLowerCase().includes(needle))));
   }, [data, q, filter]);
 
-  async function setCheckedIn(r, checkedIn) {
-    try {
-      await api(`/api/events/${id}/rsvps/${r.id}`, { method: 'PATCH', body: { checkedIn }, headers: auth });
-      await load();
-    } catch (err) { window.alert(err.message); }
-  }
-
   async function removeGuest(r) {
     if (!window.confirm(`Remove ${r.name} from the guest list?`)) return;
     try {
@@ -160,12 +153,7 @@ export default function ManagePage() {
               </p>
               {r.note && <p className="mt-1 mb-0 text-sm whitespace-pre-wrap text-muted">{r.note}</p>}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                {r.status === 'yes' ? (
-                  <label className="m-0 flex items-center gap-2 text-sm font-medium">
-                    <input type="checkbox" className="size-5 accent-accent" checked={!!r.checkedIn} onChange={e => setCheckedIn(r, e.target.checked)} />
-                    {r.checkedIn ? `Checked in${r.checkedInAt ? ` at ${fmtClock(r.checkedInAt)}` : ''}` : 'Check in'}
-                  </label>
-                ) : <span />}
+                <CheckInStatus r={r} />
                 <button className="btn btn-sm btn-danger" type="button" onClick={() => removeGuest(r)}>Remove</button>
               </div>
             </li>
@@ -181,15 +169,7 @@ export default function ManagePage() {
             <tbody>
               {rows.map(r => (
                 <tr key={r.id}>
-                  <td className={TD}>
-                    {r.status === 'yes' && (
-                      <input type="checkbox" className="size-4 accent-accent" aria-label={`Check in ${r.name}`}
-                        checked={!!r.checkedIn} onChange={e => setCheckedIn(r, e.target.checked)} />
-                    )}
-                    {r.checkedIn && r.checkedInAt && (
-                      <div className="mt-1 text-xs whitespace-nowrap text-muted">{fmtClock(r.checkedInAt)}</div>
-                    )}
-                  </td>
+                  <td className={TD}><CheckInStatus r={r} /></td>
                   <td className={TD}>
                     <strong>{r.name}</strong>
                     {r.walkIn && <span className="pill ml-2 bg-accent/12 text-accent">Walk-in</span>}
@@ -225,6 +205,19 @@ export default function ManagePage() {
 }
 
 const fmtClock = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+// Check-in is shown, not set: it changes by itself when the guest checks in at the venue (QR or walk-in)
+function CheckInStatus({ r }) {
+  if (r.checkedIn) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-yes">
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 fill-none stroke-current stroke-[2.5]"><path d="m5 12.5 4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        Checked in{r.checkedInAt ? ` · ${fmtClock(r.checkedInAt)}` : ''}
+      </span>
+    );
+  }
+  return <span className="text-sm whitespace-nowrap text-muted">Not checked in yet</span>;
+}
 const fmtWhen = iso => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // QR code image (PNG data URL) for a link
@@ -304,11 +297,13 @@ function VenueCheckIn({ id, ev }) {
         <div className="min-w-0 flex-1">
           <p className="mt-0 text-muted">
             Print this QR code or show it on a screen at the entrance. Guests scan it with their phone camera,
-            confirm their name or email, and appear as checked in on the guest list below. The code stays the same for this event.
+            confirm their name or email, and appear as checked in on the guest list below. Each guest receives a check-in
+            email. The code stays the same for this event.
           </p>
           <p className="text-sm text-muted">
             Walk-ins without a response can register with the same code. They are added as attending and checked in,
-            even when the event is full or responses are closed, and are marked "Walk-in" on the guest list.
+            even when the event is full or responses are closed, are marked "Walk-in" on the guest list, and receive
+            one email confirming both.
           </p>
           {ev.checkin && (
             <p className="text-sm">
