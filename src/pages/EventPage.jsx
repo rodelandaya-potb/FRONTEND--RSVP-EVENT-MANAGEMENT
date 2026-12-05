@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from 'react-router';
 import Brand from '../components/Brand.jsx';
 import { CopyField, useTitle } from '../components/ui.jsx';
 import { api, apiUrl, guestPath, hashParams, loadMyRsvp, mediaSrc, saveMyRsvp, siteUrl } from '../lib/api.js';
-import { PHONE_HINT, PHONE_PATTERN, STATUS_LABEL, additionalGuests } from '../lib/labels.js';
+import { PHONE_HINT, PHONE_PATTERN, RSVP_BUTTON, RSVP_HEADING, STATUS_LABEL, additionalGuests } from '../lib/labels.js';
 import { useEventBrand } from '../lib/brand.jsx';
 
 // Guests can only confirm attendance; there is no Tentative or Not attending answer, and no withdrawing.
@@ -798,7 +798,7 @@ function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit }) {
       {alert && (
         <div role={alert.kind === 'error' ? 'alert' : 'status'} className={`alert alert-${alert.kind} mb-6 animate-rise`}>{alert.msg}</div>
       )}
-      <h3 className="m-0 text-lg font-bold text-deep">{editing ? 'Update your details' : 'Confirm your attendance'}</h3>
+      <h3 className="m-0 text-lg font-bold text-deep">{editing ? 'Update your details' : ev.rsvpHeading || RSVP_HEADING}</h3>
 
       <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -834,7 +834,7 @@ function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit }) {
           type="submit" disabled={busy}
           className="cursor-pointer rounded-full border-0 bg-sun px-8 py-3.5 font-bold text-cta-ink transition hover:-translate-y-0.5 hover:brightness-105 active:scale-97 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {busy ? 'Sending…' : editing ? 'Save changes' : 'Confirm attendance'}
+          {busy ? 'Sending…' : editing ? 'Save changes' : ev.rsvpButton || RSVP_BUTTON}
         </button>
       </div>
     </form>

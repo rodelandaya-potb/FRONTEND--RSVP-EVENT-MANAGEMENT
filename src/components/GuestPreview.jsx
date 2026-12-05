@@ -1,5 +1,6 @@
 import { mediaSrc } from '../lib/api.js';
 import { useBrand } from '../lib/brand.jsx';
+import { RSVP_BUTTON, RSVP_HEADING } from '../lib/labels.js';
 
 const fmtDay = iso => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 const fmtTime = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -100,13 +101,13 @@ export default function GuestPreview({ ev }) {
       <div className="mt-4 bg-deep px-4 py-4">
         <p className="m-0 text-sm font-display font-bold text-white">Kindly respond</p>
         <div className="mt-2.5 rounded-xl bg-surface p-3">
-          <p className="m-0 text-[11px] font-bold text-deep">Confirm your attendance</p>
+          <p className="m-0 text-[11px] font-bold text-deep">{ev.rsvpHeading?.trim() || RSVP_HEADING}</p>
           <div className="mt-2 grid gap-1.5">
             <span className="rounded-md border border-line px-2 py-1 text-[10px] text-muted">Full name</span>
             <span className="rounded-md border border-line px-2 py-1 text-[10px] text-muted">Email address</span>
             <span className="rounded-md border border-line px-2 py-1 text-[10px] text-muted">Mobile number</span>
           </div>
-          <span className="mt-2.5 inline-block rounded-full bg-sun px-3 py-1 text-[10px] font-bold text-cta-ink">Confirm attendance</span>
+          <span className="mt-2.5 inline-block rounded-full bg-sun px-3 py-1 text-[10px] font-bold text-cta-ink">{ev.rsvpButton?.trim() || RSVP_BUTTON}</span>
         </div>
       </div>
     </div>
