@@ -35,6 +35,8 @@ export default function EventPage() {
   const [mine, setMine] = useState(null); // this browser's RSVP: { id, token }
   const [done, setDone] = useState(''); // success message; '' = show the form
   const [doneStatus, setDoneStatus] = useState('');
+  // Set once the guest has checked in at the venue: their details are final and can no longer be changed
+  const [checkedInAt, setCheckedInAt] = useState('');
   const [form, setForm] = useState(EMPTY);
   const [alert, setAlert] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -65,6 +67,7 @@ export default function EventPage() {
         setMine(saved);
         setForm({ status: 'yes', name: r.name, email: r.email, phone: r.phone || '', guests: String(r.guests), note: r.note || '' });
         setDoneStatus(r.status);
+        setCheckedInAt(r.checkedIn ? (r.checkedInAt || 'yes') : '');
         setDone(ALREADY);
       } catch {
         saveMyRsvp(id, null);
@@ -162,8 +165,9 @@ export default function EventPage() {
                 {done && mine && (
                   <Success
                     message={done} status={doneStatus} form={form} editUrl={siteUrl(guestPath(id), `r=${mine.id}&t=${mine.token}`)}
+                    checkedInAt={checkedInAt}
                     calendarUrl={apiUrl(`/api/events/${id}/ics`)}
-                    onChange={ev.closed ? null : () => { setDone(''); setAlert(null); }}
+                    onChange={ev.closed || checkedInAt ? null : () => { setDone(''); setAlert(null); }}
                   />
                 )}
                 {!done && !ev.closed && (
@@ -809,8 +813,30 @@ function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit }) {
   );
 }
 
-function Success({ message, status, form, editUrl, calendarUrl, onChange }) {
+function Success({ message, status, form, editUrl, calendarUrl, onChange, checkedInAt }) {
   const party = status === 'yes' ? 1 + Number(form.guests || 0) : 0;
+  if (checkedInAt) {
+    // Checked in at the venue: a confirmation only, with nothing left to change
+    const at = checkedInAt !== 'yes' ? fmtShort(checkedInAt) : '';
+    return (
+      <div role="status" className="animate-rise p-6 sm:p-9">
+        <div className="flex items-start gap-4">
+          <span aria-hidden="true" className="grid size-12 flex-none place-items-center rounded-full bg-sun text-cta-ink">
+            <svg viewBox="0 0 24 24" className="size-6 fill-none stroke-current stroke-[2.5]"><path d="m5 12.5 4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
+          <div>
+            <p className="m-0 text-xl font-bold text-deep">You are checked in.</p>
+            <p className="mt-1 mb-0 text-muted">Welcome to the event. Your details can no longer be changed.</p>
+          </div>
+        </div>
+        <dl className="mt-7 mb-0 grid gap-x-6 gap-y-3 rounded-2xl bg-bg p-5 text-sm sm:grid-cols-2">
+          <div><dt className="text-muted">Name</dt><dd className="m-0 font-semibold wrap-break-word">{form.name}</dd></div>
+          {at && <div><dt className="text-muted">Checked in</dt><dd className="m-0 font-semibold">{at}</dd></div>}
+          {party > 0 && <div><dt className="text-muted">Party size</dt><dd className="m-0 font-semibold">{party === 1 ? '1 person' : `${party} people`}</dd></div>}
+        </dl>
+      </div>
+    );
+  }
   return (
     <div role="status" className="animate-rise p-6 sm:p-9">
       {status === 'yes' && message !== ALREADY && <Confetti key={message} />}
