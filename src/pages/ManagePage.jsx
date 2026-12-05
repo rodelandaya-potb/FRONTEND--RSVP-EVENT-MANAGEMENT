@@ -79,7 +79,6 @@ export default function ManagePage() {
   if (!data) return <p className="text-muted">Loading…</p>;
 
   const { event: ev, stats: s } = data;
-  const shareMsg = `You are invited to ${ev.title} on ${fmtDate(ev.startsAt)}. Please confirm your attendance here: ${guestUrl}`;
 
   return (
     <main className="flex flex-col gap-4">
@@ -101,7 +100,6 @@ export default function ManagePage() {
         <CopyField value={guestUrl} label="Guest link" primary />
         <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
           <a className="btn btn-sm" href={guestUrl} target="_blank" rel="noopener">Preview guest page</a>
-          <a className="btn btn-sm" href={`sms:?&body=${encodeURIComponent(shareMsg)}`}>Send by SMS</a>
         </div>
         <InviteQr id={id} ev={ev} url={guestUrl} />
         <details className="mt-3.5">

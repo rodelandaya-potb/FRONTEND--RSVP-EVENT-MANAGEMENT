@@ -11,8 +11,8 @@ import { BRANDS, DEFAULT_BRAND } from '../lib/brands.js';
 
 const STEPS = [
   { title: 'Create your event', text: 'Enter the schedule, venue, cover, and guest limits.' },
-  { title: 'Send the invitation link', text: 'Share one link by email, Messenger, or SMS.' },
-  { title: 'Track responses', text: 'See who is attending, check guests in at the door, and export the list.' },
+  { title: 'Send the invitation link', text: 'Share one link by email, Messenger, or Viber.' },
+  { title: 'Track responses', text: 'See who is attending and who has checked in, then export the list.' },
 ];
 
 const enter = n => ({ animationDelay: `${100 + n * 110}ms` });
