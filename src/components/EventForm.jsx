@@ -17,7 +17,10 @@ function readForm(form) {
     videoUrl: form.videoUrl.value.trim(),
     introVideoUrl: form.introVideoUrl.value.trim(),
     dressCode: form.dressCode.value,
-    dressCodeImages: JSON.parse(form.dressCodeImages.value || '[]'),
+    dressCodeWomen: JSON.parse(form.dressCodeWomen.value || '[]'),
+    dressCodeMen: JSON.parse(form.dressCodeMen.value || '[]'),
+    // Outfit ideas without a group exist only on events saved before the women/men groups
+    dressCodeImages: JSON.parse(form.dressCodeImages?.value || '[]'),
     program: readRows(form, 'program', ['time', 'title', 'detail']).filter(r => r.title.trim()),
     faq: readRows(form, 'faq', ['q', 'a']).filter(r => r.q.trim()),
     title: form.title.value,
@@ -262,12 +265,26 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
             <label htmlFor="f-dress">Dress code <Opt /></label>
             <input id="f-dress" name="dressCode" maxLength={300} placeholder="e.g. Business casual" defaultValue={initial.dressCode || ''} className="sm:max-w-[calc(50%-.5rem)]" />
           </div>
-          <div className="sm:col-span-2">
+          <div>
             <ImageListField
-              name="dressCodeImages" label="Dress code samples" initial={initial.dressCodeImages} max={6} onChange={rowsChanged}
-              hint="Pictures of outfits that match the dress code, shown to guests on the invitation."
+              name="dressCodeWomen" label="Outfit samples for women" initial={initial.dressCodeWomen} max={2} onChange={rowsChanged}
+              hint="Shown to guests under For women."
             />
           </div>
+          <div>
+            <ImageListField
+              name="dressCodeMen" label="Outfit samples for men" initial={initial.dressCodeMen} max={2} onChange={rowsChanged}
+              hint="Shown to guests under For men."
+            />
+          </div>
+          {initial.dressCodeImages?.length > 0 && (
+            <div className="sm:col-span-2">
+              <ImageListField
+                name="dressCodeImages" label="Earlier outfit samples" initial={initial.dressCodeImages} canAdd={false} onChange={rowsChanged}
+                hint="Added before pictures were split into women and men. Guests see them as Outfit ideas. Remove them once you have added pictures above."
+              />
+            </div>
+          )}
         </Section>
 
         <Section title="Program" hint="The schedule guests see as a timeline.">

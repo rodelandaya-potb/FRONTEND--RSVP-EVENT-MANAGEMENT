@@ -118,7 +118,8 @@ export default function EventPage() {
   const name = firstName(form.name && mine ? form.name : search.get('name'));
   const hasProgram = ev.program?.length > 0;
   const hasFaq = ev.faq?.length > 0;
-  const hasDressSamples = ev.dressCodeImages?.length > 0;
+  const dressGroups = outfitGroups(ev);
+  const hasDressSamples = dressGroups.length > 0;
   const online = isLink(ev.location);
   const links = [
     ['details', 'Details'],
@@ -140,7 +141,7 @@ export default function EventPage() {
         {ev.description && <About text={ev.description} host={ev.hostName} />}
         {ev.introVideoUrl && <IntroVideo src={mediaSrc(ev.introVideoUrl)} poster={mediaSrc(ev.bannerUrl)} host={ev.hostName} />}
         {hasProgram && <Program items={ev.program} />}
-        {hasDressSamples && <DressCode text={ev.dressCode} images={ev.dressCodeImages.map(mediaSrc)} />}
+        {hasDressSamples && <DressCode text={ev.dressCode} groups={dressGroups} />}
         {(ev.location || ev.mapUrl) && <Venue location={ev.location} mapUrl={ev.mapUrl} online={online} />}
 
         <Wave />
@@ -493,8 +494,9 @@ function Details({ ev, online }) {
     ) : 'To be announced'],
   ];
   // With sample pictures, the dress code links down to them
-  if (ev.dressCode || ev.dressCodeImages?.length) {
-    items.push(['dress', 'Dress code', ev.dressCodeImages?.length ? (
+  const samples = outfitGroups(ev).length > 0;
+  if (ev.dressCode || samples) {
+    items.push(['dress', 'Dress code', samples ? (
       <a href="#dress-code" className="text-ink underline decoration-lagoon/40 decoration-2 underline-offset-4 transition-colors hover:text-accent hover:decoration-accent">
         {ev.dressCode || 'See outfit samples'}
       </a>
@@ -578,10 +580,23 @@ function IntroVideo({ src, poster, host }) {
   );
 }
 
+// Outfit pictures in their groups: For women, For men, and (events saved before the groups) Outfit ideas.
+// Empty groups are left out.
+function outfitGroups(ev) {
+  return [
+    ['For women', ev.dressCodeWomen],
+    ['For men', ev.dressCodeMen],
+    ['Outfit ideas', ev.dressCodeImages],
+  ].filter(([, list]) => list?.length).map(([label, list]) => ({ label, images: list.map(mediaSrc) }));
+}
+
 // Sample outfits for the dress code. Only shown when the organizer added pictures; a picture opens larger
 // in a viewer with previous and next buttons (arrow keys too) and closes with Esc or the Close button.
-function DressCode({ text, images }) {
+// The viewer steps through every picture of every group, and names the group of the one shown.
+function DressCode({ text, groups }) {
   const [open, setOpen] = useState(-1);
+  const all = groups.flatMap(g => g.images.map(src => ({ src, label: g.label })));
+  const images = all.map(p => p.src);
   const n = images.length;
   const go = d => setOpen(i => (i + d + n) % n);
   useEffect(() => {
@@ -597,18 +612,31 @@ function DressCode({ text, images }) {
 
   return (
     <Split id="dress-code" title="Dress code" intro={text || 'Here are some outfit ideas for the event.'}>
-      <ul className={`m-0 grid list-none gap-3 p-0 ${n === 1 ? 'max-w-sm' : 'grid-cols-2 sm:grid-cols-3'}`}>
-        {images.map((src, i) => (
-          <Reveal as="li" key={src} i={i}>
-            <button
-              type="button" onClick={() => setOpen(i)} aria-label={`View outfit sample ${i + 1} of ${n}`}
-              className="group block w-full cursor-zoom-in overflow-hidden rounded-2xl border-0 bg-surface p-0 shadow-card"
-            >
-              <img src={src} alt="" loading="lazy" className="aspect-3/4 w-full object-cover transition duration-500 group-hover:scale-105" />
-            </button>
-          </Reveal>
+      <div className={`grid gap-8 ${groups.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+        {groups.map(g => (
+          <div key={g.label} className={g.label === 'Outfit ideas' && groups.length === 3 ? 'sm:col-span-2' : ''}>
+            {/* One group of the older outfit ideas only: no heading needed */}
+            {!(groups.length === 1 && g.label === 'Outfit ideas') && (
+              <h3 className="mt-0 mb-3 text-lg font-bold text-deep">{g.label}</h3>
+            )}
+            <ul className={`m-0 grid list-none gap-3 p-0 ${g.images.length === 1 && groups.length === 1 ? 'max-w-sm' : g.label === 'Outfit ideas' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
+              {g.images.map(src => {
+                const i = images.indexOf(src);
+                return (
+                  <Reveal as="li" key={src} i={i}>
+                    <button
+                      type="button" onClick={() => setOpen(i)} aria-label={`View outfit sample ${i + 1} of ${n}, ${g.label.toLowerCase()}`}
+                      className="group block w-full cursor-zoom-in overflow-hidden rounded-2xl border-0 bg-surface p-0 shadow-card"
+                    >
+                      <img src={src} alt="" loading="lazy" className="aspect-3/4 w-full object-cover transition duration-500 group-hover:scale-105" />
+                    </button>
+                  </Reveal>
+                );
+              })}
+            </ul>
+          </div>
         ))}
-      </ul>
+      </div>
 
       {open >= 0 && (
         <div
@@ -619,7 +647,7 @@ function DressCode({ text, images }) {
           <img key={open} src={images[open]} alt={`Outfit sample ${open + 1} of ${n}`} className="max-h-[78vh] max-w-full animate-rise rounded-2xl object-contain shadow-2xl" />
           <div className="flex items-center gap-3">
             {n > 1 && <button type="button" className="btn rounded-full" onClick={() => go(-1)} aria-label="Previous picture">Previous</button>}
-            <span className="text-sm text-white/80 tabular-nums">{open + 1} / {n}</span>
+            <span className="text-sm text-white/80 tabular-nums">{all[open].label}, {open + 1} / {n}</span>
             {n > 1 && <button type="button" className="btn rounded-full" onClick={() => go(1)} aria-label="Next picture">Next</button>}
             <button type="button" className="btn btn-primary rounded-full" onClick={() => setOpen(-1)} autoFocus>Close</button>
           </div>

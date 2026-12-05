@@ -8,7 +8,8 @@ const KINDS = {
 
 // Upload several pictures (for example dress code samples). The list of links sits in a hidden
 // input called `name` as JSON, so the surrounding uncontrolled form reads it like any other field.
-export function ImageListField({ name, label, hint, initial = [], max = 6, onChange }) {
+// canAdd={false} only lists and removes the pictures already there (older dress code samples).
+export function ImageListField({ name, label, hint, initial = [], max = 6, canAdd = true, onChange }) {
   const k = KINDS.image;
   const inputId = useId();
   const fileRef = useRef(null);
@@ -51,7 +52,7 @@ export function ImageListField({ name, label, hint, initial = [], max = 6, onCha
       <input type="hidden" name={name} value={JSON.stringify(items)} />
       <input ref={fileRef} id={inputId} type="file" accept={k.accept} multiple className="sr-only" onChange={pick} disabled={!!busy} />
 
-      <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0 sm:grid-cols-6">
+      <ul className={`m-0 grid list-none gap-2 p-0 ${max <= 2 ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-6'}`}>
         {items.map((url, i) => (
           <li key={url} className="relative overflow-hidden rounded-xl border border-line bg-field">
             <img src={mediaSrc(url)} alt={`Dress code sample ${i + 1}`} className="aspect-3/4 w-full object-cover" />
@@ -63,7 +64,7 @@ export function ImageListField({ name, label, hint, initial = [], max = 6, onCha
             </button>
           </li>
         ))}
-        {items.length < max && (
+        {canAdd && items.length < max && (
           <li>
             <button
               type="button" disabled={!!busy} onClick={() => fileRef.current.click()}
@@ -81,7 +82,7 @@ export function ImageListField({ name, label, hint, initial = [], max = 6, onCha
       </ul>
 
       {error && <p className="hint text-no!" role="alert">{error}</p>}
-      {hint && !error && <p className="hint">{hint} {k.formats}, up to {UPLOAD_LIMITS.image} MB each, {max} pictures at most.</p>}
+      {hint && !error && <p className="hint">{hint}{canAdd && ` ${k.formats}, up to ${UPLOAD_LIMITS.image} MB each, ${max} pictures at most.`}</p>}
     </div>
   );
 }
