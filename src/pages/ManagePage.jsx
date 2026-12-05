@@ -119,12 +119,10 @@ export default function ManagePage() {
 
       <VenueCheckIn id={id} ev={ev} />
 
-      {/* 2 per row on phones, 3 on tablets, all 6 in one row on wider screens */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 2 per row on phones, all 4 in one row on wider screens. Guests can only answer Attending. */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat value={s.headcount + (ev.capacity ? ` / ${ev.capacity}` : '')} label="Expected attendees" />
         <Stat value={s.yes} label={LABEL.yes} />
-        <Stat value={s.maybe} label={LABEL.maybe} />
-        <Stat value={s.no} label={LABEL.no} />
         <Stat value={s.checked_in} label="Checked in" />
         <Stat value={s.walk_ins ?? 0} label="Walk-ins" />
       </div>
@@ -141,9 +139,6 @@ export default function ManagePage() {
           <input className="min-w-45 flex-1" type="search" placeholder="Search name, email, phone…" aria-label="Search guests" value={q} onChange={e => setQ(e.target.value)} />
           <select className="w-auto!" aria-label="Filter by response" value={filter} onChange={e => setFilter(e.target.value)}>
             <option value="">All responses</option>
-            <option value="yes">{LABEL.yes}</option>
-            <option value="maybe">{LABEL.maybe}</option>
-            <option value="no">{LABEL.no}</option>
             <option value="walkin">Walk-ins ({data.rsvps.filter(r => r.walkIn).length})</option>
           </select>
         </div>

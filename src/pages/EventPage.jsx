@@ -1,23 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import Brand from '../components/Brand.jsx';
 import { CopyField, useTitle } from '../components/ui.jsx';
 import { api, apiUrl, guestPath, hashParams, loadMyRsvp, mediaSrc, saveMyRsvp, siteUrl } from '../lib/api.js';
 import { PHONE_HINT, PHONE_PATTERN, STATUS_LABEL, additionalGuests } from '../lib/labels.js';
 import { useEventBrand } from '../lib/brand.jsx';
 
-const EMPTY = { status: '', name: '', email: '', phone: '', guests: '0', note: '' };
-const ALREADY = 'You have already responded to this invitation.'; // returning guest: no confetti
+// Guests can only confirm attendance; there is no Tentative or Not attending answer, and no withdrawing.
+const EMPTY = { status: 'yes', name: '', email: '', phone: '', guests: '0', note: '' };
+const ALREADY = 'You have already confirmed your attendance.'; // returning guest: no confetti
+// Older responses saved before the change may still be Tentative or Not attending
 const DONE_LABEL = {
   yes: 'Your attendance is confirmed. We look forward to seeing you.',
-  maybe: 'Your response is recorded as tentative. Please confirm once your plans are settled.',
-  no: 'The organizer has been informed that you are unable to attend.',
+  maybe: 'Your response is recorded as tentative.',
+  no: 'Your response is recorded as not attending.',
 };
-const CHOICES = [
-  { value: 'yes', label: STATUS_LABEL.yes, checked: 'peer-checked:border-yes peer-checked:bg-yes-soft peer-checked:text-yes' },
-  { value: 'maybe', label: STATUS_LABEL.maybe, checked: 'peer-checked:border-maybe peer-checked:bg-maybe-soft peer-checked:text-maybe' },
-  { value: 'no', label: STATUS_LABEL.no, checked: 'peer-checked:border-no peer-checked:bg-no-soft peer-checked:text-no' },
-];
 
 const fmtDay = iso => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 const fmtTime = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -33,7 +30,6 @@ const firstName = s => (s || '').trim().split(/\s+/)[0].slice(0, 40);
 export default function EventPage() {
   const { id } = useParams();
   const [search] = useSearchParams();
-  const navigate = useNavigate();
   const [ev, setEv] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [mine, setMine] = useState(null); // this browser's RSVP: { id, token }
@@ -67,7 +63,7 @@ export default function EventPage() {
         if (cancelled) return;
         saveMyRsvp(id, saved);
         setMine(saved);
-        setForm({ status: r.status, name: r.name, email: r.email, phone: r.phone || '', guests: String(r.guests), note: r.note || '' });
+        setForm({ status: 'yes', name: r.name, email: r.email, phone: r.phone || '', guests: String(r.guests), note: r.note || '' });
         setDoneStatus(r.status);
         setDone(ALREADY);
       } catch {
@@ -77,52 +73,32 @@ export default function EventPage() {
     return () => { cancelled = true; };
   }, [id]);
 
-  const set = (field, value) => setForm(f => ({
-    ...f,
-    [field]: value,
-    ...(field === 'status' && value !== 'yes' ? { guests: '0' } : {}),
-  }));
+  const set = (field, value) => setForm(f => ({ ...f, [field]: value }));
   const refresh = async () => setEv(await api(`/api/events/${id}`));
 
   async function submit(e) {
     e.preventDefault();
     setAlert(null);
-    if (!form.status) return setAlert({ kind: 'error', msg: `Please select ${STATUS_LABEL.yes}, ${STATUS_LABEL.maybe}, or ${STATUS_LABEL.no}.` });
-    const body = { ...form, guests: Number(form.guests || 0) };
+    const body = { ...form, status: 'yes', guests: Number(form.guests || 0) };
     setBusy(true);
     try {
       if (mine) {
         const r = await api(`/api/events/${id}/rsvps/${mine.id}`, { method: 'PUT', body, headers: { 'X-Edit-Token': mine.token } });
         setDoneStatus(r.status);
-        setDone('Your response has been updated.');
+        setDone('Your details have been updated.');
       } else {
         const r = await api(`/api/events/${id}/rsvps`, { method: 'POST', body });
         const m = { id: r.id, token: r.editToken };
         saveMyRsvp(id, m);
         setMine(m);
         setDoneStatus(r.status);
-        setDone('Thank you. Your response has been received.');
+        setDone('Thank you for confirming your attendance.');
       }
       await refresh();
     } catch (err) {
       setAlert({ kind: 'error', msg: err.message });
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function withdraw() {
-    if (!window.confirm('Withdraw your response? You will be removed from the guest list.')) return;
-    try {
-      await api(`/api/events/${id}/rsvps/${mine.id}`, { method: 'DELETE', headers: { 'X-Edit-Token': mine.token } });
-      saveMyRsvp(id, null);
-      setMine(null);
-      setForm(EMPTY);
-      navigate(guestPath(id), { replace: true }); // drop the private #r=…&t=… link
-      setAlert({ kind: 'info', msg: 'Your response has been withdrawn.' });
-      await refresh();
-    } catch (err) {
-      setAlert({ kind: 'error', msg: err.message });
     }
   }
 
@@ -191,7 +167,7 @@ export default function EventPage() {
                   />
                 )}
                 {!done && !ev.closed && (
-                  <RsvpForm ev={ev} form={form} set={set} alert={alert} busy={busy} editing={!!mine} onSubmit={submit} onWithdraw={withdraw} />
+                  <RsvpForm ev={ev} form={form} set={set} alert={alert} busy={busy} editing={!!mine} onSubmit={submit} />
                 )}
                 {!done && ev.closed && (
                   <p className="m-0 p-6 text-muted sm:p-9">Please contact the organizer directly if you need to change your attendance.</p>
@@ -783,38 +759,16 @@ function PassStub({ ev, form, done, online }) {
   );
 }
 
-function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit, onWithdraw }) {
+// Every response is "Attending": the guest only enters their details
+function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit }) {
   return (
     <form noValidate onSubmit={onSubmit} className="p-6 sm:p-9">
       {alert && (
         <div role={alert.kind === 'error' ? 'alert' : 'status'} className={`alert alert-${alert.kind} mb-6 animate-rise`}>{alert.msg}</div>
       )}
-      <fieldset className="m-0 border-0 p-0">
-        <legend className="mb-3 text-lg font-bold text-deep">{editing ? 'Update your response' : 'Will you attend?'}</legend>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {CHOICES.map(c => (
-            <div key={c.value}>
-              <input
-                className="peer sr-only" type="radio" name="status" id={`s-${c.value}`} value={c.value}
-                checked={form.status === c.value} onChange={() => set('status', c.value)}
-              />
-              <label
-                htmlFor={`s-${c.value}`}
-                className={`m-0 flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-line px-3 py-4 text-center font-bold transition hover:-translate-y-0.5 hover:border-lagoon/40 active:scale-97 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-lagoon ${c.checked}`}
-              >
-                {form.status === c.value && (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 flex-none animate-pop fill-none stroke-current stroke-[2.5]">
-                    <path d="m5 12.5 4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                )}
-                {c.label}
-              </label>
-            </div>
-          ))}
-        </div>
-      </fieldset>
+      <h3 className="m-0 text-lg font-bold text-deep">{editing ? 'Update your details' : 'Confirm your attendance'}</h3>
 
-      <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label htmlFor="r-name">Full name</label>
           <input id="r-name" required maxLength={120} autoComplete="name" value={form.name} onChange={e => set('name', e.target.value)} />
@@ -827,8 +781,8 @@ function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit, onWithdraw })
           <label htmlFor="r-phone">Mobile number</label>
           <input id="r-phone" type="tel" required maxLength={40} autoComplete="tel" pattern={PHONE_PATTERN} title={PHONE_HINT} value={form.phone} onChange={e => set('phone', e.target.value)} />
         </div>
-        {ev.maxPlusOnes > 0 && form.status === 'yes' && (
-          <div className="animate-rise">
+        {ev.maxPlusOnes > 0 && (
+          <div>
             <label htmlFor="r-guests">Additional guests</label>
             <select id="r-guests" value={form.guests} onChange={e => set('guests', e.target.value)}>
               {Array.from({ length: ev.maxPlusOnes + 1 }, (_, i) => (
@@ -848,9 +802,8 @@ function RsvpForm({ ev, form, set, alert, busy, editing, onSubmit, onWithdraw })
           type="submit" disabled={busy}
           className="cursor-pointer rounded-full border-0 bg-sun px-8 py-3.5 font-bold text-cta-ink transition hover:-translate-y-0.5 hover:brightness-105 active:scale-97 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {busy ? 'Sending…' : editing ? 'Save changes' : 'Send response'}
+          {busy ? 'Sending…' : editing ? 'Save changes' : 'Confirm attendance'}
         </button>
-        {editing && <button className="btn btn-danger rounded-full" type="button" onClick={onWithdraw}>Withdraw response</button>}
       </div>
     </form>
   );
@@ -878,7 +831,7 @@ function Success({ message, status, form, editUrl, calendarUrl, onChange }) {
       </dl>
 
       <div className="mt-7">
-        <p className="mt-0 mb-2 text-sm">To change your response later, use this private link. Please keep it for your records.</p>
+        <p className="mt-0 mb-2 text-sm">To update your details later, use this private link. Please keep it for your records.</p>
         <CopyField value={editUrl} label="Your private link" />
       </div>
 
@@ -886,7 +839,7 @@ function Success({ message, status, form, editUrl, calendarUrl, onChange }) {
         {status !== 'no' && (
           <a className="rounded-full bg-accent px-6 py-3 font-bold text-white no-underline transition hover:-translate-y-0.5 hover:bg-deep" href={calendarUrl}>Add to calendar</a>
         )}
-        {onChange && <button className="btn rounded-full px-6 py-3" type="button" onClick={onChange}>Change my response</button>}
+        {onChange && <button className="btn rounded-full px-6 py-3" type="button" onClick={onChange}>Update my details</button>}
       </div>
     </div>
   );
