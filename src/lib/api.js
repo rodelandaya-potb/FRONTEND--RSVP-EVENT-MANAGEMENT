@@ -53,27 +53,31 @@ export async function downloadFile(path, filename, headers = {}) {
 export const mediaSrc = u => (u && u.startsWith('/uploads/') ? API_BASE + u : u || '');
 
 // MB, same as the backend.
-export const UPLOAD_LIMITS = { image: 8, video: 50, background: 50 };
+export const UPLOAD_LIMITS = { image: 8, video: 50 };
 
 // Uploads one file and reports progress (0–1). Resolves to the stored link.
-// `purpose` "background" tells the backend to apply the background video limit.
-export function uploadFile(file, onProgress, purpose) {
-  return new Promise((resolve, reject) => {
+// The backend checks the file and returns a one-time upload link; the file then goes straight to
+// Supabase Storage, because hosting such as Vercel cannot take large request bodies.
+export async function uploadFile(file, onProgress) {
+  const { uploadUrl, url, headers } = await api('/api/uploads', { method: 'POST', body: { type: file.type, size: file.size } });
+  await new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', apiUrl(`/api/uploads${purpose ? `?for=${encodeURIComponent(purpose)}` : ''}`));
-    xhr.setRequestHeader('Content-Type', file.type);
-    if (getToken()) xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
+    xhr.open('PUT', uploadUrl);
+    for (const [k, v] of Object.entries(headers || {})) xhr.setRequestHeader(k, v);
     xhr.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
-      if (xhr.status === 401) signedOut();
-      if (xhr.status >= 200 && xhr.status < 300) resolve(data.url);
-      else reject(new Error(data.error || `Upload failed (${xhr.status})`));
+      const msg = String(data.message || data.error || '');
+      reject(new Error(xhr.status === 413 || /too large|maximum allowed size/i.test(msg)
+        ? 'The file is larger than the file storage allows. Please choose a smaller file.'
+        : `The file could not be saved (${xhr.status}). Please try again.`));
     };
     xhr.onerror = () => reject(new Error('The upload did not finish. Please check your connection and try again.'));
     xhr.send(file);
   });
+  return url;
 }
 
 // Full links to share (guest page, organizer page)

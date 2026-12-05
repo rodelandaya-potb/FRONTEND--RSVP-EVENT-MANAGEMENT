@@ -88,10 +88,9 @@ export function ImageListField({ name, label, hint, initial = [], max = 6, onCha
 
 // Upload one picture or video. The stored path sits in a hidden input called `name`,
 // so the surrounding uncontrolled form reads it like any other field.
-// `purpose` "background" uses the smaller background video limit.
-export default function MediaField({ kind, name, label, hint, initial = '', onChange, purpose }) {
+export default function MediaField({ kind, name, label, hint, initial = '', onChange }) {
   const k = KINDS[kind];
-  const maxMb = UPLOAD_LIMITS[purpose] ?? UPLOAD_LIMITS[kind];
+  const maxMb = UPLOAD_LIMITS[kind];
   const inputId = useId();
   const fileRef = useRef(null);
   const [value, setValue] = useState(initial);
@@ -113,7 +112,7 @@ export default function MediaField({ kind, name, label, hint, initial = '', onCh
     if (file.size > maxMb * 1024 * 1024) return setError(`The file is too large. The limit is ${maxMb} MB.`);
     setProgress(0);
     try {
-      setValue(await uploadFile(file, setProgress, purpose));
+      setValue(await uploadFile(file, setProgress));
     } catch (err) {
       setError(err.message);
     } finally {

@@ -188,7 +188,7 @@ export default function EventForm({ initial = {}, submitLabel, onSubmit, onValue
             hint="Shown beside the event name. A wide photo works best."
           />
           <MediaField
-            kind="video" name="videoUrl" label="Background video" initial={initial.videoUrl || ''} onChange={rowsChanged} purpose="background"
+            kind="video" name="videoUrl" label="Background video" initial={initial.videoUrl || ''} onChange={rowsChanged}
             hint="Plays silently behind the event name for every guest, so keep it short and small. Choose footage without text."
           />
         </Section>
